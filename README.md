@@ -20,13 +20,13 @@
 
 ## Ports used by the services
 
-| Service       | port | targetPort |
-|---------------|------|------------|
-| api-gateway   | 8085 | 8085       |
-| config-server | 8888 | 8888       |
-| Keycloak      | 8080 | 8080       |
-| Postgress     | 5432 | 5432       |
-| Kafka UI      | 8081 | 8081       |
+| Service           | port | targetPort | namespace |
+|-------------------|------|------------|-----------|
+| api-gateway       | 8085 | 8085       | bidflow   |
+| config-server     | 8888 | 8888       | bidflow   |
+| Keycloak          | 8080 | 8080       | bidflow   |
+| Postgress         | 5432 | 5432       | bidflow   |
+| Conduktor Console | 8080 | 8080       | kafka     |
 
 ## Usefull commands
 

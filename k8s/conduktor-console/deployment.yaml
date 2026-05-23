@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: conduktor-console
+  namespace: kafka
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: conduktor-console
+  template:
+    metadata:
+      labels:
+        app: conduktor-console
+    spec:
+      containers:
+        - name: conduktor-console
+          image: conduktor/conduktor-console:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: CDK_ORGANIZATION_NAME
+              value: "BidFlow"
+            - name: CDK_ADMIN_EMAIL
+              value: "admin@bidflow.local"
+            - name: CDK_ADMIN_PASSWORD
+              value: "Conduktor123!"
+            - name: CDK_DATABASE_URL
+              value: "postgresql://conduktor:conduktor-password@postgres.bidflow.svc.cluster.local:5432/conduktor"
+            - name: CDK_CLUSTERS_0_ID
+              value: "kafka-cluster"
+            - name: CDK_CLUSTERS_0_NAME
+              value: "local-kafka"
+            - name: CDK_CLUSTERS_0_BOOTSTRAPSERVERS
+              value: "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
