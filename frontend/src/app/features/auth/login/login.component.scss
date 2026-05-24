@@ -1,0 +1,68 @@
+.login-page {
+  display: flex;
+  justify-content: center;
+  padding: 2rem 0;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.subtitle {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+input {
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.6);
+  color: var(--text);
+  border-radius: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  font: inherit;
+}
+
+.full {
+  width: 100%;
+}
+
+.error {
+  color: #fca5a5;
+  margin: 0;
+}
+
+.demo-users {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.demo-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.back {
+  color: var(--muted);
+  text-align: center;
+  font-size: 0.9rem;
+}

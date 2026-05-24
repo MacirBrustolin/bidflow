@@ -1,0 +1,13 @@
+@if (auth.initError(); as err) {
+  <div class="boot-error">
+    <strong>Authentication setup issue</strong>
+    <p>{{ err }}</p>
+  </div>
+}
+
+<div class="app-shell">
+  <app-header></app-header>
+  <main class="content">
+    <router-outlet></router-outlet>
+  </main>
+</div>

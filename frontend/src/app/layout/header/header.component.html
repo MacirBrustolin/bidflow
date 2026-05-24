@@ -1,0 +1,22 @@
+<header class="header">
+  <a routerLink="/" class="brand">
+    <span class="brand-mark">BF</span>
+    <span class="brand-text">BidFlow</span>
+  </a>
+
+  <nav class="nav">
+    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Auctions</a>
+    <a routerLink="/auctions/new" routerLinkActive="active">Create</a>
+  </nav>
+
+  <div class="session">
+    <span class="status">{{ auth.statusLabel() }}</span>
+    @if (auth.authenticated()) {
+      <span class="user">{{ auth.username() }}</span>
+      <span class="roles">{{ auth.realmRoles().join(', ') }}</span>
+      <button type="button" class="btn btn-ghost" (click)="auth.logout()">Sign out</button>
+    } @else {
+      <a routerLink="/login" class="btn btn-primary">Sign in</a>
+    }
+  </div>
+</header>

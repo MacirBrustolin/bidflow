@@ -1,0 +1,35 @@
+<section class="login-page">
+  <div class="login-card card">
+    <h1>Sign in to BidFlow</h1>
+    <p class="subtitle">Use your BidFlow account. You stay on this page — no redirect to Keycloak.</p>
+
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <label>
+        Username
+        <input formControlName="username" autocomplete="username" placeholder="seller1" />
+      </label>
+
+      <label>
+        Password
+        <input formControlName="password" type="password" autocomplete="current-password" />
+      </label>
+
+      @if (error()) {
+        <p class="error">{{ error() }}</p>
+      }
+
+      <button type="submit" class="btn btn-primary full" [disabled]="submitting()">
+        {{ submitting() ? 'Signing in…' : 'Sign in' }}
+      </button>
+    </form>
+
+    <div class="demo-users">
+      <span class="demo-label">Quick fill:</span>
+      <button type="button" class="chip" (click)="fillDemo('seller1')">Seller</button>
+      <button type="button" class="chip" (click)="fillDemo('bidder1')">Bidder</button>
+      <button type="button" class="chip" (click)="fillDemo('admin1')">Admin</button>
+    </div>
+
+    <a routerLink="/" class="back">← Back to auctions</a>
+  </div>
+</section>

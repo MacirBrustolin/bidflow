@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>BidFlow WebSocket test</title>
+  <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem; }
+    input { width: 100%; padding: 8px; margin: 8px 0; box-sizing: border-box; }
+    pre { background: #111; color: #0f0; padding: 12px; min-height: 220px; overflow: auto; }
+    .hint { color: #666; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <h1>BidFlow live events</h1>
+  <p class="hint">
+    Open via <code>http://localhost:3000/test-ws.html</code> (not file://).
+    Gateway must route <code>/ws</code> with <code>http://</code> (not ws://) for SockJS.
+  </p>
+  <label>Auction ID</label>
+  <input id="auctionId" placeholder="auction uuid" />
+  <label>WebSocket URL</label>
+  <input id="wsUrl" value="http://api.local/ws" />
+  <button type="button" onclick="connect()">Connect</button>
+  <button type="button" onclick="disconnect()">Disconnect</button>
+  <pre id="log"></pre>
+
+  <script>
+    let client = null;
+
+    function log(msg) {
+      const el = document.getElementById("log");
+      el.textContent += new Date().toISOString() + " " + msg + "\n";
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function connect() {
+      const id = document.getElementById("auctionId").value.trim();
+      const wsUrl = document.getElementById("wsUrl").value.trim();
+      if (!id) { alert("Enter auction ID"); return; }
+
+      const socket = new SockJS(wsUrl);
+      client = Stomp.over(socket);
+      client.debug = (s) => console.debug(s);
+
+      client.connect({}, () => {
+        log("Connected → /topic/auctions." + id);
+        client.subscribe("/topic/auctions." + id, (message) => {
+          const event = JSON.parse(message.body);
+          log(event.type + " " + JSON.stringify(event.payload));
+        });
+      }, (err) => log("Error: " + err));
+    }
+
+    function disconnect() {
+      if (client) {
+        client.disconnect(() => log("Disconnected"));
+        client = null;
+      }
+    }
+  </script>
+</body>
+</html>

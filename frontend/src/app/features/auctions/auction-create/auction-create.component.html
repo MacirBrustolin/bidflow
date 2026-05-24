@@ -1,0 +1,38 @@
+<section class="page narrow">
+  <h1>Create auction</h1>
+  <p class="subtitle">Sellers can list a new item and start a live session when ready.</p>
+
+  @if (!auth.authenticated()) {
+    <div class="card sign-in-card">
+      <p>Sign in as <strong>seller1</strong> or <strong>admin1</strong> to create auctions.</p>
+      <a routerLink="/login" class="btn btn-primary">Sign in</a>
+    </div>
+  } @else if (!auth.hasRealmRole('SELLER', 'ADMIN')) {
+    <p class="state">Your account does not have the SELLER role.</p>
+  } @else {
+    <form [formGroup]="form" (ngSubmit)="submit()" class="form card">
+      <label>
+        Title
+        <input formControlName="title" placeholder="Vintage watch" />
+      </label>
+
+      <label>
+        Description
+        <textarea formControlName="description" rows="4" placeholder="Optional details"></textarea>
+      </label>
+
+      <label>
+        Starting price
+        <input formControlName="startingPrice" type="number" min="0.01" step="0.01" />
+      </label>
+
+      @if (error()) {
+        <p class="error">{{ error() }}</p>
+      }
+
+      <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+        {{ submitting() ? 'Creating…' : 'Create auction' }}
+      </button>
+    </form>
+  }
+</section>
