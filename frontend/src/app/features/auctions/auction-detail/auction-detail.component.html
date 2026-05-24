@@ -1,5 +1,7 @@
 <section class="page">
-  @if (!auth.authenticated()) {
+  @if (authChecking()) {
+    <p class="state">Checking session…</p>
+  } @else if (!auth.authenticated()) {
     <div class="card sign-in-card">
       <p>Sign in to view this auction and place bids.</p>
       <a routerLink="/login" class="btn btn-primary">Sign in</a>
@@ -12,14 +14,41 @@
     <div class="hero card">
       <div class="hero-top">
         <span class="badge" [class]="item.status.toLowerCase()">{{ item.status }}</span>
-        <span class="live" [class.on]="wsConnected()">{{ wsConnected() ? 'Live feed connected' : 'Connecting…' }}</span>
+        <span class="feed-status" [class]="feedStatus()">
+          <span class="feed-dot" aria-hidden="true"></span>
+          {{ feedStatusLabel() }}
+        </span>
       </div>
+
       <h1>{{ item.title }}</h1>
       <p class="description">{{ item.description || 'No description provided.' }}</p>
-      <div class="hero-price">
-        <span>Current price</span>
-        <strong>${{ item.currentPrice | number: '1.2-2' }}</strong>
+
+      @if (item.status === 'ENDED') {
+        <div class="ended-banner">
+          <strong>This auction has ended</strong>
+          @if (item.endedAt) {
+            <span>Ended {{ item.endedAt | date: 'medium' }}</span>
+          }
+        </div>
+      }
+
+      <div class="price-row">
+        <div class="hero-price">
+          <span>{{ item.status === 'ENDED' ? 'Final price' : 'Current price' }}</span>
+          <strong>${{ item.currentPrice | number: '1.2-2' }}</strong>
+        </div>
+
+        <div class="leader-card" [class.empty]="!leaderBidderId()">
+          <span>{{ item.status === 'ENDED' ? 'Winner' : 'Leading bidder' }}</span>
+          <strong>{{ leaderLabel(leaderBidderId()) }}</strong>
+          @if (leadingBid(); as lead) {
+            <small>High bid ${{ lead.amount | number: '1.2-2' }}</small>
+          } @else {
+            <small>No bids yet</small>
+          }
+        </div>
       </div>
+
       <dl class="meta">
         <div>
           <dt>Starting price</dt>
@@ -27,7 +56,7 @@
         </div>
         <div>
           <dt>Seller</dt>
-          <dd>{{ item.sellerId }}</dd>
+          <dd>{{ shortId(item.sellerId) }}</dd>
         </div>
         <div>
           <dt>Created</dt>
@@ -39,6 +68,12 @@
             <dd>{{ item.startedAt | date: 'medium' }}</dd>
           </div>
         }
+        @if (item.endedAt) {
+          <div>
+            <dt>Ended</dt>
+            <dd>{{ item.endedAt | date: 'medium' }}</dd>
+          </div>
+        }
       </dl>
     </div>
 
@@ -47,7 +82,7 @@
     }
 
     <div class="columns">
-      <div class="column">
+      <div class="column main-column">
         @if (auth.hasRealmRole('SELLER', 'ADMIN')) {
           <div class="card panel">
             <h2>Seller controls</h2>
@@ -75,6 +110,8 @@
                   {{ placingBid() ? 'Submitting…' : 'Place bid' }}
                 </button>
               </form>
+            } @else if (item.status === 'ENDED') {
+              <p class="state">This auction is closed. The winner is {{ leaderLabel(leaderBidderId()) }}.</p>
             } @else {
               <p class="state">Bidding opens when the seller starts the live session.</p>
             }
@@ -82,16 +119,26 @@
         }
 
         <div class="card panel">
-          <h2>Bid history</h2>
+          <div class="panel-head">
+            <h2>Bid history</h2>
+            <span class="bid-count">{{ bids().length }} {{ bids().length === 1 ? 'bid' : 'bids' }}</span>
+          </div>
           @if (bids().length === 0) {
             <p class="state">No bids yet.</p>
           } @else {
             <ul class="bid-list">
               @for (bid of bids(); track bid.id) {
-                <li>
-                  <strong>${{ bid.amount | number: '1.2-2' }}</strong>
-                  <span>{{ bid.placedAt | date: 'medium' }}</span>
-                  <span class="bidder">{{ bid.bidderId === currentUserId ? 'You' : bid.bidderId }}</span>
+                <li [class.leading]="isLeadingBid(bid)">
+                  <div class="bid-main">
+                    <strong>${{ bid.amount | number: '1.2-2' }}</strong>
+                    @if (isLeadingBid(bid)) {
+                      <span class="leading-tag">{{ item.status === 'ENDED' ? 'Winner' : 'Leading' }}</span>
+                    }
+                  </div>
+                  <div class="bid-meta">
+                    <span class="bidder">{{ bid.bidderId === currentUserId ? 'You' : shortId(bid.bidderId) }}</span>
+                    <time>{{ bid.placedAt | date: 'medium' }}</time>
+                  </div>
                 </li>
               }
             </ul>
@@ -99,10 +146,10 @@
         </div>
       </div>
 
-      <div class="column">
+      <div class="column side-column">
         <div class="card panel feed">
-          <h2>Live events</h2>
-          <p class="hint">Subscribed to <code>/topic/auctions.{{ auctionId }}</code></p>
+          <h2>Activity</h2>
+          <p class="hint">Real-time updates from the auction room</p>
           @if (events().length === 0) {
             <p class="state">Waiting for bids and auction updates…</p>
           } @else {
@@ -113,7 +160,7 @@
                     <span class="event-type">{{ event.type }}</span>
                     <time>{{ event.timestamp | date: 'mediumTime' }}</time>
                   </div>
-                  <pre>{{ event.payload | json }}</pre>
+                  <p class="event-summary">{{ eventSummary(event) }}</p>
                 </li>
               }
             </ul>

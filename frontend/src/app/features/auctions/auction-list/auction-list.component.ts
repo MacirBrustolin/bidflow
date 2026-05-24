@@ -24,9 +24,11 @@ export class AuctionListComponent implements OnInit {
   protected readonly statusFilter = signal<AuctionStatus | 'ALL'>('ALL');
 
   ngOnInit(): void {
-    if (this.auth.authenticated()) {
-      this.load();
-    }
+    void this.auth.init().then(() => {
+      if (this.auth.authenticated()) {
+        this.load();
+      }
+    });
     this.router.events
       .pipe(filter((e) => e instanceof NavigationEnd))
       .subscribe(() => {

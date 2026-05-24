@@ -39,9 +39,10 @@ export class AuthService {
   private readonly router = inject(Router);
 
   private keycloak: Keycloak | null = null;
-  private initStarted = false;
+  private initPromise: Promise<void> | null = null;
 
   readonly initError = signal<string | null>(null);
+  readonly ready = signal(false);
   private readonly authTick = signal(0);
 
   readonly authenticated = computed(() => {
@@ -77,11 +78,15 @@ export class AuthService {
   }
 
   /** Restore a previous session from storage — no redirect to Keycloak. */
-  async init(): Promise<void> {
-    if (this.initStarted) {
-      return;
+  init(): Promise<void> {
+    if (!this.initPromise) {
+      this.initPromise = this.runInit();
     }
-    this.initStarted = true;
+    return this.initPromise;
+  }
+
+  /** Restore a previous session from storage — no redirect to Keycloak. */
+  private async runInit(): Promise<void> {
     this.initError.set(null);
 
     try {
@@ -99,6 +104,7 @@ export class AuthService {
       console.error('Auth init failed', error);
     } finally {
       this.bumpAuthState();
+      this.ready.set(true);
     }
   }
 
