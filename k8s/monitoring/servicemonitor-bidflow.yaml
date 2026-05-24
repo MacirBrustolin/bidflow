@@ -1,0 +1,75 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: auction-service
+  namespace: bidflow
+  labels:
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app: auction-service
+  namespaceSelector:
+    matchNames:
+      - bidflow
+  endpoints:
+    - port: "8080"
+      path: /actuator/prometheus
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: bid-service
+  namespace: bidflow
+  labels:
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app: bid-service
+  namespaceSelector:
+    matchNames:
+      - bidflow
+  endpoints:
+    - port: "8080"
+      path: /actuator/prometheus
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: notification-service
+  namespace: bidflow
+  labels:
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app: notification-service
+  namespaceSelector:
+    matchNames:
+      - bidflow
+  endpoints:
+    - port: "8080"
+      path: /actuator/prometheus
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: api-gateway
+  namespace: bidflow
+  labels:
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app: api-gateway
+  namespaceSelector:
+    matchNames:
+      - bidflow
+  endpoints:
+    - port: "8085"
+      path: /actuator/prometheus
+      interval: 30s

@@ -8,6 +8,9 @@ export interface Auction {
   status: AuctionStatus;
   startingPrice: number;
   currentPrice: number;
+  leadingBidderId: string | null;
+  winningBidderId: string | null;
+  winningBidId: string | null;
   createdAt: string;
   startedAt: string | null;
   endedAt: string | null;

@@ -26,6 +26,9 @@ data:
                 - Path=/api/auctions/**
               filters:
                 - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    name: auctionService
 
             - id: bid-service
               uri: http://bid-service:8080
@@ -33,6 +36,9 @@ data:
                 - Path=/api/bids/**
               filters:
                 - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    name: bidService
 
             # Use http:// so SockJS can call /ws/info (HTTP) and upgrade to WebSocket
             - id: notification-ws
@@ -41,6 +47,28 @@ data:
                 - Path=/ws/**
               filters:
                 - StripPrefix=0
+                - name: CircuitBreaker
+                  args:
+                    name: notificationService
+
+    resilience4j:
+      circuitbreaker:
+        configs:
+          default:
+            slidingWindowSize: 20
+            failureRateThreshold: 50
+            waitDurationInOpenState: 10s
+        instances:
+          auctionService:
+            baseConfig: default
+          bidService:
+            baseConfig: default
+          notificationService:
+            baseConfig: default
+      timelimiter:
+        configs:
+          default:
+            timeoutDuration: 5s
 
   auction-service.yml: |
     spring:
@@ -50,6 +78,10 @@ data:
             jwt:
               issuer-uri: http://keycloak.local/realms/bidflow
               jwk-set-uri: http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs
+
+    bidflow:
+      bid-service:
+        base-url: http://bid-service:8080
 
   bid-service.yml: |
     spring:

@@ -15,6 +15,9 @@ public record AuctionResponse(
         AuctionStatus status,
         BigDecimal startingPrice,
         BigDecimal currentPrice,
+        String leadingBidderId,
+        String winningBidderId,
+        UUID winningBidId,
         Instant createdAt,
         Instant startedAt,
         Instant endedAt
@@ -29,6 +32,9 @@ public record AuctionResponse(
                 auction.getStatus(),
                 auction.getStartingPrice(),
                 auction.getCurrentPrice(),
+                auction.getLeadingBidderId(),
+                auction.getWinningBidderId(),
+                auction.getWinningBidId(),
                 auction.getCreatedAt(),
                 auction.getStartedAt(),
                 auction.getEndedAt()

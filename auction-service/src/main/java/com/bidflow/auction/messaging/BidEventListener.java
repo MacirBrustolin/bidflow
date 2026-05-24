@@ -19,6 +19,6 @@ public class BidEventListener {
             containerFactory = "bidEventKafkaListenerContainerFactory"
     )
     public void onBidPlaced(BidPlacedEvent event) {
-        auctionService.updateCurrentPrice(event.auctionId(), event.amount());
+        auctionService.applyBidPriceUpdate(event.auctionId(), event.amount(), event.bidderId());
     }
 }

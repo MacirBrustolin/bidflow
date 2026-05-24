@@ -39,6 +39,17 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
   protected readonly placingBid = signal(false);
   protected readonly leaderBidderId = signal<string | null>(null);
 
+  protected readonly displayLeaderId = computed(() => {
+    const item = this.auction();
+    if (!item) {
+      return this.leaderBidderId();
+    }
+    if (item.status === 'ENDED') {
+      return item.winningBidderId ?? item.leadingBidderId ?? this.leaderBidderId();
+    }
+    return item.leadingBidderId ?? this.leaderBidderId();
+  });
+
   protected readonly leadingBid = computed(() => {
     const bids = this.bids();
     if (bids.length === 0) {
@@ -109,6 +120,7 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
     this.auctionService.get(this.auctionId).subscribe({
       next: (auction) => {
         this.auction.set(auction);
+        this.syncLeaderFromAuction(auction);
         this.bidForm.patchValue({ amount: Math.max(auction.currentPrice + 1, auction.startingPrice) });
         if (auction.status === 'ENDED') {
           this.feedStatus.set('ended');
@@ -126,11 +138,14 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
     this.bidService.listByAuction(this.auctionId).subscribe({
       next: (bids) => {
         this.bids.set(bids);
-        const leader = bids.reduce<Bid | null>(
-          (best, bid) => (!best || bid.amount > best.amount ? bid : best),
-          null
-        );
-        this.leaderBidderId.set(leader?.bidderId ?? null);
+        const item = this.auction();
+        if (!item?.leadingBidderId && !item?.winningBidderId) {
+          const leader = bids.reduce<Bid | null>(
+            (best, bid) => (!best || bid.amount > best.amount ? bid : best),
+            null
+          );
+          this.leaderBidderId.set(leader?.bidderId ?? null);
+        }
       },
       error: () => {
         this.actionError.set('Could not load bid history.');
@@ -231,6 +246,7 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
     action().subscribe({
       next: (auction) => {
         this.auction.set(auction);
+        this.syncLeaderFromAuction(auction);
         if (auction.status === 'ENDED') {
           this.feedStatus.set('ended');
         }
@@ -267,9 +283,16 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
     }
 
     if (event.type === 'AUCTION_PRICE_UPDATED') {
-      const payload = event.payload as { currentPrice?: number };
+      const payload = event.payload as { currentPrice?: number; leadingBidderId?: string };
       if (typeof payload.currentPrice === 'number') {
-        this.auction.set({ ...auction, currentPrice: payload.currentPrice, status: 'LIVE' });
+        const next = {
+          ...auction,
+          currentPrice: payload.currentPrice,
+          status: 'LIVE' as const,
+          leadingBidderId: payload.leadingBidderId ?? auction.leadingBidderId,
+        };
+        this.auction.set(next);
+        this.syncLeaderFromAuction(next);
         this.bidForm.patchValue({ amount: payload.currentPrice + 1 });
         this.loadBids();
       }
@@ -280,15 +303,31 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
     }
 
     if (event.type === 'AUCTION_ENDED') {
-      const payload = event.payload as { currentPrice?: number };
-      this.auction.set({
+      const payload = event.payload as {
+        currentPrice?: number;
+        winningBidderId?: string;
+        leadingBidderId?: string;
+      };
+      const next = {
         ...auction,
-        status: 'ENDED',
+        status: 'ENDED' as const,
         currentPrice: payload.currentPrice ?? auction.currentPrice,
-      });
+        winningBidderId: payload.winningBidderId ?? auction.winningBidderId,
+        leadingBidderId: payload.leadingBidderId ?? payload.winningBidderId ?? auction.leadingBidderId,
+      };
+      this.auction.set(next);
+      this.syncLeaderFromAuction(next);
       this.feedStatus.set('ended');
       this.loadAuction();
       this.loadBids();
     }
+  }
+
+  private syncLeaderFromAuction(auction: Auction): void {
+    const leader =
+      auction.status === 'ENDED'
+        ? (auction.winningBidderId ?? auction.leadingBidderId)
+        : auction.leadingBidderId;
+    this.leaderBidderId.set(leader ?? null);
   }
 }

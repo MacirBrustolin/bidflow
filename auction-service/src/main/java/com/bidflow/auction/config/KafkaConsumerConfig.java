@@ -31,6 +31,7 @@ public class KafkaConsumerConfig {
     ) {
         var factory = new ConcurrentKafkaListenerContainerFactory<String, BidPlacedEvent>();
         factory.setConsumerFactory(bidEventConsumerFactory);
+        factory.setRecordInterceptor(KafkaCorrelation.consumerInterceptor());
         return factory;
     }
 }

@@ -17,7 +17,7 @@ public class AuctionNotificationBroadcaster {
     }
 
     public void broadcast(UUID auctionId, String type, Object payload) {
-        var destination = "/topic/auctions." + auctionId;
+        final String destination = "/topic/auctions/" + auctionId;
         messagingTemplate.convertAndSend(destination, new LiveNotification(type, payload, Instant.now()));
     }
 }

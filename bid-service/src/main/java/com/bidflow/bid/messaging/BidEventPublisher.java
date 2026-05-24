@@ -1,21 +1,21 @@
 package com.bidflow.bid.messaging;
 
 import com.bidflow.bid.domain.Bid;
+import com.bidflow.bid.outbox.OutboxService;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
 public class BidEventPublisher {
 
-    private final KafkaTemplate<String, BidPlacedEvent> kafkaTemplate;
+    private final OutboxService outboxService;
     private final String topic;
 
     public BidEventPublisher(
-            KafkaTemplate<String, BidPlacedEvent> kafkaTemplate,
+            OutboxService outboxService,
             @Value("${bidflow.kafka.topics.bid-events}") String topic
     ) {
-        this.kafkaTemplate = kafkaTemplate;
+        this.outboxService = outboxService;
         this.topic = topic;
     }
 
@@ -27,6 +27,6 @@ public class BidEventPublisher {
                 bid.getAmount(),
                 bid.getPlacedAt()
         );
-        kafkaTemplate.send(topic, bid.getAuctionId().toString(), event);
+        outboxService.enqueue(topic, bid.getAuctionId().toString(), event);
     }
 }

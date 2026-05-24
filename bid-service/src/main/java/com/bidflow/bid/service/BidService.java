@@ -2,7 +2,9 @@ package com.bidflow.bid.service;
 
 import com.bidflow.bid.client.AuctionClient;
 import com.bidflow.bid.domain.Bid;
+import com.bidflow.bid.domain.BidIdempotency;
 import com.bidflow.bid.messaging.BidEventPublisher;
+import com.bidflow.bid.repository.BidIdempotencyRepository;
 import com.bidflow.bid.repository.BidRepository;
 import com.bidflow.bid.web.dto.PlaceBidRequest;
 import org.springframework.http.HttpStatus;
@@ -18,15 +20,18 @@ import java.util.UUID;
 public class BidService {
 
     private final BidRepository bidRepository;
+    private final BidIdempotencyRepository idempotencyRepository;
     private final AuctionClient auctionClient;
     private final BidEventPublisher eventPublisher;
 
     public BidService(
             BidRepository bidRepository,
+            BidIdempotencyRepository idempotencyRepository,
             AuctionClient auctionClient,
             BidEventPublisher eventPublisher
     ) {
         this.bidRepository = bidRepository;
+        this.idempotencyRepository = idempotencyRepository;
         this.auctionClient = auctionClient;
         this.eventPublisher = eventPublisher;
     }
@@ -37,30 +42,50 @@ public class BidService {
     }
 
     @Transactional(readOnly = true)
+    public Bid findLeader(UUID auctionId) {
+        return bidRepository.findTopByAuctionIdOrderByAmountDescPlacedAtDesc(auctionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No bids for this auction"));
+    }
+
+    @Transactional(readOnly = true)
     public Bid getRequired(UUID id) {
         return bidRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bid not found"));
     }
 
     @Transactional
-    public Bid place(PlaceBidRequest request, Jwt jwt, String authorizationHeader) {
-        var auction = auctionClient.getAuction(request.auctionId(), authorizationHeader);
-        if (!auction.isLive()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Auction is not live");
-        }
-        if (auction.sellerId().equals(jwt.getSubject())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller cannot bid on own auction");
-        }
-        if (request.amount().compareTo(auction.currentPrice()) <= 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Bid must be higher than current price " + auction.currentPrice()
-            );
+    public PlaceBidResult place(
+            PlaceBidRequest request,
+            Jwt jwt,
+            String authorizationHeader,
+            String idempotencyKey
+    ) {
+        if (authorizationHeader == null || authorizationHeader.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authorization header is required");
         }
 
-        var bid = new Bid(request.auctionId(), jwt.getSubject(), request.amount());
-        bid = bidRepository.save(bid);
+        var bidderId = jwt.getSubject();
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            var existing = idempotencyRepository.findByBidderIdAndIdempotencyKey(bidderId, idempotencyKey);
+            if (existing.isPresent()) {
+                var bid = getRequired(existing.get().getBidId());
+                if (!bid.getAuctionId().equals(request.auctionId())) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Idempotency-Key was already used for a different auction"
+                    );
+                }
+                return new PlaceBidResult(bid, true);
+            }
+        }
+
+        auctionClient.acceptBid(request.auctionId(), request.amount(), authorizationHeader);
+
+        var bid = bidRepository.save(new Bid(request.auctionId(), bidderId, request.amount()));
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            idempotencyRepository.save(new BidIdempotency(bidderId, idempotencyKey, bid.getId()));
+        }
         eventPublisher.publish(bid);
-        return bid;
+        return new PlaceBidResult(bid, false);
     }
 }

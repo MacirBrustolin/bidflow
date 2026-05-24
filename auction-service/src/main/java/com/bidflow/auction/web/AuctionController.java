@@ -2,9 +2,11 @@ package com.bidflow.auction.web;
 
 import com.bidflow.auction.domain.AuctionStatus;
 import com.bidflow.auction.service.AuctionService;
+import com.bidflow.auction.web.dto.AcceptBidRequest;
 import com.bidflow.auction.web.dto.AuctionResponse;
 import com.bidflow.auction.web.dto.CreateAuctionRequest;
 import com.bidflow.auction.web.dto.UpdateAuctionRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -76,7 +78,21 @@ public class AuctionController {
 
     @PostMapping("/{id}/end")
     @PreAuthorize("hasAnyRole('SELLER', 'ADMIN')")
-    public AuctionResponse end(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
-        return AuctionResponse.from(auctionService.end(id, jwt));
+    public AuctionResponse end(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest httpRequest
+    ) {
+        return AuctionResponse.from(auctionService.end(id, jwt, httpRequest.getHeader("Authorization")));
+    }
+
+    @PostMapping("/{id}/accept-bid")
+    @PreAuthorize("hasAnyRole('BIDDER', 'ADMIN')")
+    public AuctionResponse acceptBid(
+            @PathVariable UUID id,
+            @Valid @RequestBody AcceptBidRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return AuctionResponse.from(auctionService.acceptBid(id, request.amount(), jwt.getSubject()));
     }
 }

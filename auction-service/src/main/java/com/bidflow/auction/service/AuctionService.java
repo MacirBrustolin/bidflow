@@ -1,5 +1,6 @@
 package com.bidflow.auction.service;
 
+import com.bidflow.auction.client.BidClient;
 import com.bidflow.auction.domain.Auction;
 import com.bidflow.auction.domain.AuctionStatus;
 import com.bidflow.auction.messaging.AuctionEventPublisher;
@@ -7,24 +8,35 @@ import com.bidflow.auction.messaging.AuctionEventType;
 import com.bidflow.auction.repository.AuctionRepository;
 import com.bidflow.auction.web.dto.CreateAuctionRequest;
 import com.bidflow.auction.web.dto.UpdateAuctionRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
 @Service
 public class AuctionService {
 
+    private static final Logger log = LoggerFactory.getLogger(AuctionService.class);
+
     private final AuctionRepository auctionRepository;
     private final AuctionEventPublisher eventPublisher;
+    private final BidClient bidClient;
 
-    public AuctionService(AuctionRepository auctionRepository, AuctionEventPublisher eventPublisher) {
+    public AuctionService(
+            AuctionRepository auctionRepository,
+            AuctionEventPublisher eventPublisher,
+            BidClient bidClient
+    ) {
         this.auctionRepository = auctionRepository;
         this.eventPublisher = eventPublisher;
+        this.bidClient = bidClient;
     }
 
     @Transactional(readOnly = true)
@@ -87,24 +99,85 @@ public class AuctionService {
     }
 
     @Transactional
-    public Auction end(UUID id, Jwt jwt) {
+    public Auction end(UUID id, Jwt jwt, String authorizationHeader) {
         var auction = getRequired(id);
         assertCanManage(auction, jwt);
+        resolveWinnerFromBids(auction, authorizationHeader);
         auction.markEnded();
         auction = auctionRepository.save(auction);
         eventPublisher.publish(auction, AuctionEventType.AUCTION_ENDED);
         return auction;
     }
 
+    /**
+     * Atomically raises the current price when the auction is live and the amount is higher.
+     */
     @Transactional
-    public void updateCurrentPrice(UUID auctionId, java.math.BigDecimal newPrice) {
+    public Auction acceptBid(UUID auctionId, BigDecimal amount, String bidderId) {
         var auction = getRequired(auctionId);
+        if (auction.isOwnedBy(bidderId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller cannot bid on own auction");
+        }
+
+        int updated = auctionRepository.updatePriceIfHigher(auctionId, amount, bidderId);
+        if (updated > 0) {
+            var updatedAuction = getRequired(auctionId);
+            eventPublisher.publish(updatedAuction, AuctionEventType.AUCTION_PRICE_UPDATED);
+            return updatedAuction;
+        }
+
+        auction = getRequired(auctionId);
+        if (auction.getStatus() == AuctionStatus.ENDED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Auction has ended");
+        }
         if (auction.getStatus() != AuctionStatus.LIVE) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Auction is not live");
         }
-        auction.setCurrentPrice(newPrice);
-        auction = auctionRepository.save(auction);
-        eventPublisher.publish(auction, AuctionEventType.AUCTION_PRICE_UPDATED);
+        if (amount.compareTo(auction.getCurrentPrice()) <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Bid must be higher than current price " + auction.getCurrentPrice()
+            );
+        }
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Bid could not be accepted, try again");
+    }
+
+    /**
+     * Idempotent Kafka handler: ignores stale or duplicate events without throwing.
+     */
+    @Transactional
+    public void applyBidPriceUpdate(UUID auctionId, BigDecimal amount, String bidderId) {
+        int updated = auctionRepository.updatePriceIfHigher(auctionId, amount, bidderId);
+        if (updated > 0) {
+            var auction = getRequired(auctionId);
+            eventPublisher.publish(auction, AuctionEventType.AUCTION_PRICE_UPDATED);
+            return;
+        }
+
+        var auction = auctionRepository.findById(auctionId).orElse(null);
+        if (auction == null) {
+            log.warn("Ignoring bid event for unknown auction {}", auctionId);
+            return;
+        }
+        if (auction.getStatus() != AuctionStatus.LIVE) {
+            log.debug("Ignoring bid event for auction {} in status {}", auctionId, auction.getStatus());
+            return;
+        }
+        if (amount.compareTo(auction.getCurrentPrice()) <= 0) {
+            log.debug("Ignoring stale bid event for auction {} (amount {} <= {})", auctionId, amount, auction.getCurrentPrice());
+        }
+    }
+
+    private void resolveWinnerFromBids(Auction auction, String authorizationHeader) {
+        if (authorizationHeader == null || authorizationHeader.isBlank()) {
+            return;
+        }
+        bidClient.findLeader(auction.getId(), authorizationHeader).ifPresent(leader -> {
+            auction.recordWinningBid(leader.id(), leader.bidderId());
+            if (leader.amount().compareTo(auction.getCurrentPrice()) > 0) {
+                auction.setCurrentPrice(leader.amount());
+            }
+        });
     }
 
     private void assertCanManage(Auction auction, Jwt jwt) {

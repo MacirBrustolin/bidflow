@@ -1,8 +1,8 @@
 package com.bidflow.auction.messaging;
 
 import com.bidflow.auction.domain.Auction;
+import com.bidflow.auction.outbox.OutboxService;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -10,14 +10,14 @@ import java.time.Instant;
 @Component
 public class AuctionEventPublisher {
 
-    private final KafkaTemplate<String, AuctionEvent> kafkaTemplate;
+    private final OutboxService outboxService;
     private final String topic;
 
     public AuctionEventPublisher(
-            KafkaTemplate<String, AuctionEvent> kafkaTemplate,
+            OutboxService outboxService,
             @Value("${bidflow.kafka.topics.auction-events}") String topic
     ) {
-        this.kafkaTemplate = kafkaTemplate;
+        this.outboxService = outboxService;
         this.topic = topic;
     }
 
@@ -29,8 +29,11 @@ public class AuctionEventPublisher {
                 auction.getTitle(),
                 auction.getStatus().name(),
                 auction.getCurrentPrice(),
+                auction.getLeadingBidderId(),
+                auction.getWinningBidderId(),
+                auction.getWinningBidId(),
                 Instant.now()
         );
-        kafkaTemplate.send(topic, auction.getId().toString(), event);
+        outboxService.enqueue(topic, auction.getId().toString(), event);
     }
 }

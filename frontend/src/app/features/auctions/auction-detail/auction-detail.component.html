@@ -38,9 +38,9 @@
           <strong>${{ item.currentPrice | number: '1.2-2' }}</strong>
         </div>
 
-        <div class="leader-card" [class.empty]="!leaderBidderId()">
+        <div class="leader-card" [class.empty]="!displayLeaderId()">
           <span>{{ item.status === 'ENDED' ? 'Winner' : 'Leading bidder' }}</span>
-          <strong>{{ leaderLabel(leaderBidderId()) }}</strong>
+          <strong>{{ leaderLabel(displayLeaderId()) }}</strong>
           @if (leadingBid(); as lead) {
             <small>High bid ${{ lead.amount | number: '1.2-2' }}</small>
           } @else {
@@ -111,7 +111,7 @@
                 </button>
               </form>
             } @else if (item.status === 'ENDED') {
-              <p class="state">This auction is closed. The winner is {{ leaderLabel(leaderBidderId()) }}.</p>
+              <p class="state">This auction is closed. The winner is {{ leaderLabel(displayLeaderId()) }}.</p>
             } @else {
               <p class="state">Bidding opens when the seller starts the live session.</p>
             }

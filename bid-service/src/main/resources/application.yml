@@ -15,8 +15,12 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP:kafka-cluster-kafka-bootstrap.kafka.svc:9092}
@@ -39,9 +43,21 @@ bidflow:
       bid-events: bidflow.bid.events
   auction-service:
     base-url: ${AUCTION_SERVICE_URL:http://auction-service:8080}
+  outbox:
+    poll-interval-ms: 2000
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus,metrics
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: 1.0
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{correlationId:-}]"

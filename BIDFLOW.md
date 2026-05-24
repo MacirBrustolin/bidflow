@@ -9,7 +9,7 @@ Kafka):
 |--------------------------|-------------------------------------------------|-----------------------|
 | **auction-service**      | Create/manage auctions, start/end live sessions | `SELLER`, `ADMIN`     |
 | **bid-service**          | Place bids, list bid history                    | `BIDDER`, `ADMIN`     |
-| **notification-service** | Kafka → WebSocket (STOMP) for the UI            | Public `/ws` endpoint |
+| **notification-service** | Kafka → WebSocket (STOMP) for the UI            | JWT required on STOMP CONNECT |
 
 ### Event flow
 
@@ -53,7 +53,20 @@ Authorization: Bearer {token}
 {"auctionId":"...","amount":150.00}
 
 GET /api/bids?auctionId={uuid}
+GET /api/bids/leader?auctionId={uuid}
+
+Optional header on `POST /api/bids`:
+`Idempotency-Key: <unique-key>` — safe retries return `200` with the original bid.
 ```
+
+### Platform hardening
+
+- **Flyway** — schema managed under `src/main/resources/db/migration` (`ddl-auto: validate`).
+- **Transactional outbox** — Kafka events are written to `outbox_messages` in the same DB transaction, then relayed every 2s.
+- **Correlation IDs** — `X-Correlation-Id` on HTTP (gateway → services) and Kafka headers; included in log patterns.
+- **Metrics** — Prometheus scrape at `/actuator/prometheus` (see `k8s/monitoring/servicemonitor-bidflow.yaml`).
+- **Gateway resilience** — Resilience4j circuit breakers on auction, bid, and WebSocket routes.
+- **WebSocket auth** — STOMP `CONNECT` must include `Authorization: Bearer {token}` (the Angular app sends this automatically).
 
 ### Angular frontend
 

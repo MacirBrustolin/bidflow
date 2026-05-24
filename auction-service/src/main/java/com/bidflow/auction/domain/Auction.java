@@ -46,6 +46,14 @@ public class Auction {
     private Instant startedAt;
     private Instant endedAt;
 
+    /** Current high bidder while the auction is live. */
+    private String leadingBidderId;
+
+    /** Set when the auction ends. */
+    private String winningBidderId;
+
+    private UUID winningBidId;
+
     protected Auction() {
     }
 
@@ -128,6 +136,39 @@ public class Auction {
         }
         status = AuctionStatus.ENDED;
         endedAt = Instant.now();
+        if (winningBidderId == null && leadingBidderId != null) {
+            winningBidderId = leadingBidderId;
+        }
+    }
+
+    public String getLeadingBidderId() {
+        return leadingBidderId;
+    }
+
+    public void setLeadingBidderId(String leadingBidderId) {
+        this.leadingBidderId = leadingBidderId;
+    }
+
+    public String getWinningBidderId() {
+        return winningBidderId;
+    }
+
+    public void setWinningBidderId(String winningBidderId) {
+        this.winningBidderId = winningBidderId;
+    }
+
+    public UUID getWinningBidId() {
+        return winningBidId;
+    }
+
+    public void setWinningBidId(UUID winningBidId) {
+        this.winningBidId = winningBidId;
+    }
+
+    public void recordWinningBid(UUID bidId, String bidderId) {
+        this.winningBidId = bidId;
+        this.winningBidderId = bidderId;
+        this.leadingBidderId = bidderId;
     }
 
     public boolean isOwnedBy(String userId) {
