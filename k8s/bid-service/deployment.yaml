@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bid-service
+  namespace: bidflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bid-service
+  template:
+    metadata:
+      labels:
+        app: bid-service
+    spec:
+      containers:
+        - name: bid-service
+          image: bidflow/bid-service:0.0.1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - name: CONFIG_SERVER_URL
+              value: http://config-server:8888
+            - name: BIDFLOW_DB_HOST
+              value: postgres
+            - name: BIDFLOW_DB_PORT
+              value: "5432"
+            - name: BIDFLOW_DB_NAME
+              value: bid
+            - name: BIDFLOW_DB_USER
+              value: bid
+            - name: BIDFLOW_DB_PASSWORD
+              value: bid-password
+            - name: KAFKA_BOOTSTRAP
+              value: kafka-cluster-kafka-bootstrap.kafka.svc:9092
+            - name: KEYCLOAK_ISSUER_URI
+              value: http://keycloak.local/realms/bidflow
+            - name: KEYCLOAK_JWK_SET_URI
+              value: http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs
+            - name: AUCTION_SERVICE_URL
+              value: http://auction-service:8080
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 25
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 45
+            periodSeconds: 10

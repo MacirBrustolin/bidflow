@@ -9,7 +9,8 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: http://keycloak:8080/realms/bidflow
+          issuer-uri: http://keycloak.local/realms/bidflow
+          jwk-set-uri: http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs
       client:
         registration:
           keycloak:

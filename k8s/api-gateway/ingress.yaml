@@ -3,6 +3,9 @@ kind: Ingress
 metadata:
   name: api-gateway
   namespace: bidflow
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
 spec:
   ingressClassName: nginx
 
@@ -10,6 +13,14 @@ spec:
     - host: api.local
       http:
         paths:
+          # SockJS needs stable HTTP + WebSocket; route /ws directly (bypass gateway)
+          - path: /ws
+            pathType: Prefix
+            backend:
+              service:
+                name: notification-service
+                port:
+                  number: 8080
           - path: /
             pathType: Prefix
             backend:

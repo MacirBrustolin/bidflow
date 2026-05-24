@@ -17,7 +17,7 @@ public class SecurityConfig {
                 .authorizeExchange(auth ->
                         auth.pathMatchers("/**/actuator/health", "/**/actuator/info").permitAll()
                                 .pathMatchers("/*/actuator/**").hasAuthority("SCOPE_monitoring")
-                                .pathMatchers("/auth/**").permitAll()
+                                .pathMatchers("/auth/**", "/ws/**").permitAll()
                                 .anyExchange().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 ->

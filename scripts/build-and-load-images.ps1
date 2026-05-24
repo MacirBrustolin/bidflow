@@ -15,8 +15,20 @@ docker build -t bidflow/config-server:0.0.1 "$root\config-server"
 Write-Host " - building api-gateway image..."
 docker build -t bidflow/api-gateway:0.0.1 "$root\api-gateway"
 
+Write-Host " - building auction-service image..."
+docker build -t bidflow/auction-service:0.0.1 "$root\auction-service"
+
+Write-Host " - building bid-service image..."
+docker build -t bidflow/bid-service:0.0.1 "$root\bid-service"
+
+Write-Host " - building notification-service image..."
+docker build -t bidflow/notification-service:0.0.1 "$root\notification-service"
+
 Write-Host "[kind] Loading images into kind cluster '$kindName'..." -ForegroundColor Cyan
 kind load docker-image bidflow/config-server:0.0.1 --name $kindName
 kind load docker-image bidflow/api-gateway:0.0.1 --name $kindName
+kind load docker-image bidflow/auction-service:0.0.1 --name $kindName
+kind load docker-image bidflow/bid-service:0.0.1 --name $kindName
+kind load docker-image bidflow/notification-service:0.0.1 --name $kindName
 
 Write-Host "Done." -ForegroundColor Green

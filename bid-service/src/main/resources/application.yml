@@ -1,0 +1,47 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: bid-service
+
+  config:
+    import: optional:configserver:${CONFIG_SERVER_URL:http://config-server:8888}
+
+  datasource:
+    url: jdbc:postgresql://${BIDFLOW_DB_HOST:postgres}:${BIDFLOW_DB_PORT:5432}/${BIDFLOW_DB_NAME:bid}
+    username: ${BIDFLOW_DB_USER:bid}
+    password: ${BIDFLOW_DB_PASSWORD:bid-password}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:kafka-cluster-kafka-bootstrap.kafka.svc:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://keycloak.local/realms/bidflow}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs}
+
+bidflow:
+  kafka:
+    topics:
+      bid-events: bidflow.bid.events
+  auction-service:
+    base-url: ${AUCTION_SERVICE_URL:http://auction-service:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

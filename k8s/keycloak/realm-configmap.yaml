@@ -9,6 +9,9 @@ data:
       "realm": "bidflow",
       "enabled": true,
       "displayName": "BidFlow",
+      "verifyEmail": false,
+      "registrationAllowed": false,
+      "resetPasswordAllowed": true,
 
       "roles": {
         "realm": [
@@ -27,8 +30,41 @@ data:
           "publicClient": true,
           "directAccessGrantsEnabled": true,
           "standardFlowEnabled": true,
-          "redirectUris": ["http://localhost:8085/*"],
-          "webOrigins": ["http://localhost:8085"]
+          "redirectUris": [
+            "http://localhost:8085/*",
+            "http://localhost:4200/*",
+            "http://localhost:4200"
+          ],
+          "webOrigins": [
+            "http://localhost:8085",
+            "http://localhost:4200",
+            "+"
+          ]
+        },
+        {
+          "clientId": "bidflow-web",
+          "name": "BidFlow Web",
+          "enabled": true,
+          "protocol": "openid-connect",
+          "publicClient": true,
+          "directAccessGrantsEnabled": true,
+          "standardFlowEnabled": true,
+          "attributes": {
+            "pkce.code.challenge.method": "S256"
+          },
+          "redirectUris": [
+            "http://localhost:4200",
+            "http://localhost:4200/",
+            "http://localhost:4200/*",
+            "http://127.0.0.1:4200",
+            "http://127.0.0.1:4200/",
+            "http://127.0.0.1:4200/*"
+          ],
+          "webOrigins": [
+            "http://localhost:4200",
+            "http://127.0.0.1:4200",
+            "+"
+          ]
         }
       ],
 
@@ -36,7 +72,11 @@ data:
         {
           "username": "seller1",
           "enabled": true,
+          "emailVerified": true,
           "email": "seller1@bidflow.com",
+          "firstName": "John",
+          "lastName": "Seller",
+          "requiredActions": [],
           "credentials": [
             {
               "type": "password",
@@ -49,7 +89,11 @@ data:
         {
           "username": "bidder1",
           "enabled": true,
+          "emailVerified": true,
           "email": "bidder1@bidflow.com",
+          "firstName": "Alice",
+          "lastName": "Bidder",
+          "requiredActions": [],
           "credentials": [
             {
               "type": "password",
@@ -62,7 +106,11 @@ data:
         {
           "username": "admin1",
           "enabled": true,
+          "emailVerified": true,
           "email": "admin1@bidflow.com",
+          "firstName": "Macir",
+          "lastName": "Admin",
+          "requiredActions": [],
           "credentials": [
             {
               "type": "password",

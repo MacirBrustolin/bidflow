@@ -10,7 +10,8 @@ data:
         oauth2:
           resourceserver:
             jwt:
-              issuer-uri: http://localhost:30080/realms/bidflow
+              # iss in JWT must match issuer-uri (tokens from Postman use keycloak.local)
+              issuer-uri: http://keycloak.local/realms/bidflow
               jwk-set-uri: http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs
 
       cloud:
@@ -32,3 +33,42 @@ data:
                 - Path=/api/bids/**
               filters:
                 - StripPrefix=1
+
+            # Use http:// so SockJS can call /ws/info (HTTP) and upgrade to WebSocket
+            - id: notification-ws
+              uri: http://notification-service:8080
+              predicates:
+                - Path=/ws/**
+              filters:
+                - StripPrefix=0
+
+  auction-service.yml: |
+    spring:
+      security:
+        oauth2:
+          resourceserver:
+            jwt:
+              issuer-uri: http://keycloak.local/realms/bidflow
+              jwk-set-uri: http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs
+
+  bid-service.yml: |
+    spring:
+      security:
+        oauth2:
+          resourceserver:
+            jwt:
+              issuer-uri: http://keycloak.local/realms/bidflow
+              jwk-set-uri: http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs
+
+    bidflow:
+      auction-service:
+        base-url: http://auction-service:8080
+
+  notification-service.yml: |
+    spring:
+      security:
+        oauth2:
+          resourceserver:
+            jwt:
+              issuer-uri: http://keycloak.local/realms/bidflow
+              jwk-set-uri: http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs

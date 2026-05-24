@@ -78,6 +78,21 @@ kubectl apply -f "https://strimzi.io/install/latest?namespace=kafka" -n kafka
 kubectl rollout status deployment/strimzi-cluster-operator -n kafka --timeout=120s
 kubectl apply -f (Join-Path $k8sDir "kafka\deployment.yaml")
 kubectl wait --for=condition=Ready kafka/kafka-cluster -n kafka --timeout=120s
+kubectl apply -f (Join-Path $k8sDir "kafka\topics.yaml")
+
+# Deploy microservices
+Write-Host "Deploying BidFlow microservices..." -ForegroundColor Yellow
+kubectl apply -f (Join-Path $k8sDir "auction-service\deployment.yaml") -n bidflow
+kubectl apply -f (Join-Path $k8sDir "auction-service\service.yaml") -n bidflow
+kubectl apply -f (Join-Path $k8sDir "bid-service\deployment.yaml") -n bidflow
+kubectl apply -f (Join-Path $k8sDir "bid-service\service.yaml") -n bidflow
+kubectl apply -f (Join-Path $k8sDir "notification-service\deployment.yaml") -n bidflow
+kubectl apply -f (Join-Path $k8sDir "notification-service\service.yaml") -n bidflow
+kubectl rollout restart deployment config-server -n bidflow
+kubectl rollout restart deployment api-gateway -n bidflow
+kubectl wait --for=condition=available --timeout=300s deployment/auction-service -n bidflow
+kubectl wait --for=condition=available --timeout=300s deployment/bid-service -n bidflow
+kubectl wait --for=condition=available --timeout=300s deployment/notification-service -n bidflow
 
 # Deploy Conduktor Console
 Write-Host "Deploying Conduktor Console..." -ForegroundColor Yellow

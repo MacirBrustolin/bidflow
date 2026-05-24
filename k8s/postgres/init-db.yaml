@@ -11,3 +11,12 @@ data:
       OWNER conduktor;
 
     GRANT ALL PRIVILEGES ON DATABASE conduktor TO conduktor;
+
+  02-create-bidflow-app-dbs.sql: |
+    CREATE USER auction WITH PASSWORD 'auction-password';
+    CREATE DATABASE auction OWNER auction;
+    GRANT ALL PRIVILEGES ON DATABASE auction TO auction;
+
+    CREATE USER bid WITH PASSWORD 'bid-password';
+    CREATE DATABASE bid OWNER bid;
+    GRANT ALL PRIVILEGES ON DATABASE bid TO bid;
