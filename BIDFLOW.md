@@ -10,6 +10,7 @@ Kafka):
 | **auction-service**      | Create/manage auctions, start/end live sessions | `SELLER`, `ADMIN`     |
 | **bid-service**          | Place bids, list bid history                    | `BIDDER`, `ADMIN`     |
 | **notification-service** | Kafka → WebSocket (STOMP) for the UI            | JWT required on STOMP CONNECT |
+| **payment-service**      | Checkout payments (hexagonal architecture)      | `BIDDER`, `ADMIN` (buyer pays) |
 
 ### Event flow
 
@@ -26,7 +27,8 @@ SELLER → POST /api/auctions/{id}/end → auction-service → AUCTION_ENDED eve
 ### Kafka topics
 
 - `bidflow.bid.events` — bid placed
-- `bidflow.auction.events` — created, started, ended, price updated
+- `bidflow.auction.events` — created, started, ended, price updated, order created
+- `bidflow.payment.events` — payment completed / failed
 
 ## API (via gateway `http://api.local`)
 
@@ -57,27 +59,24 @@ GET /api/bids/leader?auctionId={uuid}
 
 Optional header on `POST /api/bids`:
 `Idempotency-Key: <unique-key>` — safe retries return `200` with the original bid.
+
+Optional body field `maxAmount` — enables proxy bidding up to that ceiling.
+
+```http
+POST /api/bids
+{"auctionId":"...","amount":150.00,"maxAmount":200.00}
 ```
 
-### Platform hardening
+### Payments (bidder / admin)
 
-- **Flyway** — schema managed under `src/main/resources/db/migration` (`ddl-auto: validate`).
-- **Transactional outbox** — Kafka events are written to `outbox_messages` in the same DB transaction, then relayed every 2s.
-- **Correlation IDs** — `X-Correlation-Id` on HTTP (gateway → services) and Kafka headers; included in log patterns.
-- **Metrics** — Prometheus scrape at `/actuator/prometheus` (see `k8s/monitoring/servicemonitor-bidflow.yaml`).
-- **Gateway resilience** — Resilience4j circuit breakers on auction, bid, and WebSocket routes.
-- **WebSocket auth** — STOMP `CONNECT` must include `Authorization: Bearer {token}` (the Angular app sends this automatically).
-
-### Angular frontend
-
-An Angular 21 SPA lives in `frontend/`. It uses Keycloak (`bidflow-web` client), proxies API/WebSocket through the dev
-server, and subscribes to live auction topics.
-
-```powershell
-cd frontend
-npm install
-npm start
-# http://localhost:4200
+```http
+GET  /api/payments
+GET  /api/payments/by-order/{orderId}
+POST /api/payments/by-order/{orderId}/confirm
 ```
 
-See `frontend/README.md` for details.
+Payments are created from `ORDER_CREATED` on `bidflow.auction.events`. Confirming publishes `PAYMENT_COMPLETED` on `bidflow.payment.events` and auction-service marks the order `PAID`.
+
+`PUT /api/auctions/{id}` — edit draft auctions (title, description, starting price, min increment, scheduled end).
+
+List filters: `GET /api/auctions?status=LIVE`, `GET /api/auctions?sellerId={sub}` (My auctions).

@@ -1,0 +1,56 @@
+<section class="page narrow">
+  <a routerLink="/orders" class="back">← All orders</a>
+
+  @if (loading()) {
+    <p class="state">Loading checkout…</p>
+  } @else if (error()) {
+    <p class="state error">{{ error() }}</p>
+  } @else if (order(); as item) {
+    <h1>Checkout</h1>
+    <p class="subtitle">Stub payment flow for auction winnings.</p>
+
+    <div class="card checkout-card">
+      <span class="badge" [class]="item.status.toLowerCase()">{{ item.status }}</span>
+      <p class="amount">${{ item.amount | number: '1.2-2' }}</p>
+      <dl class="details">
+        <div>
+          <dt>Auction</dt>
+          <dd><a [routerLink]="['/auctions', item.auctionId]">View auction</a></dd>
+        </div>
+        <div>
+          <dt>Seller</dt>
+          <dd>{{ item.sellerUsername || item.sellerId }}</dd>
+        </div>
+        <div>
+          <dt>Buyer</dt>
+          <dd>{{ item.buyerUsername || item.buyerId }}</dd>
+        </div>
+        <div>
+          <dt>Created</dt>
+          <dd>{{ item.createdAt | date: 'medium' }}</dd>
+        </div>
+        @if (item.paidAt) {
+          <div>
+            <dt>Paid</dt>
+            <dd>{{ item.paidAt | date: 'medium' }}</dd>
+          </div>
+        }
+      </dl>
+
+      @if (success()) {
+        <p class="banner success">{{ success() }}</p>
+      }
+
+      @if (item.status === 'PENDING_PAYMENT' && isBuyer(item)) {
+        <p class="hint">This is a demo checkout — no real payment processor is connected.</p>
+        <button type="button" class="btn btn-primary" (click)="pay()" [disabled]="paying()">
+          {{ paying() ? 'Processing…' : 'Confirm payment (stub)' }}
+        </button>
+      } @else if (item.status === 'PENDING_PAYMENT') {
+        <p class="state">Waiting for the buyer to complete payment.</p>
+      } @else if (item.status === 'PAID') {
+        <p class="state">Payment completed.</p>
+      }
+    </div>
+  }
+</section>

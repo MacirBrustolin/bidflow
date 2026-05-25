@@ -1,10 +1,13 @@
 package com.bidflow.auction.messaging;
 
+import com.bidflow.auction.domain.events.BidPlacedEvent;
 import com.bidflow.auction.service.AuctionService;
+import org.springframework.context.annotation.Profile;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 @Component
+@Profile("!integration-test")
 public class BidEventListener {
 
     private final AuctionService auctionService;

@@ -38,10 +38,16 @@ spring:
           jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs}
 
 bidflow:
+  auction:
+    expiry-check-ms: 5000
+    anti-snipe:
+      window-seconds: 30
+      extend-seconds: 30
   kafka:
     topics:
       auction-events: bidflow.auction.events
       bid-events: bidflow.bid.events
+      payment-events: bidflow.payment.events
   bid-service:
     base-url: ${BID_SERVICE_URL:http://bid-service:8080}
   outbox:

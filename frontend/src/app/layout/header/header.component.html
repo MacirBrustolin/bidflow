@@ -1,19 +1,30 @@
 <header class="header">
   <a routerLink="/" class="brand">
-    <span class="brand-mark">BF</span>
-    <span class="brand-text">BidFlow</span>
+    <img src="/logo-icon.png" alt="" class="brand-icon" width="40" height="40" />
+    <img src="/logo-dark-compact.png" alt="bidflow" class="brand-wordmark" height="36" />
   </a>
 
   <nav class="nav">
     <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Auctions</a>
-    <a routerLink="/auctions/new" routerLinkActive="active">Create</a>
+    @if (auth.authenticated() && auth.hasRealmRole('SELLER', 'ADMIN')) {
+      <a routerLink="/auctions/new" routerLinkActive="active">Create</a>
+    }
+    @if (auth.authenticated()) {
+      <a routerLink="/orders" routerLinkActive="active">Orders</a>
+      <a routerLink="/notifications" routerLinkActive="active" class="notif-link">
+        Notifications
+        @if (unreadCount() > 0) {
+          <span class="notif-badge">{{ unreadCount() }}</span>
+        }
+      </a>
+    }
   </nav>
 
   <div class="session">
     <span class="status">{{ auth.statusLabel() }}</span>
     @if (auth.authenticated()) {
       <span class="user">{{ auth.username() }}</span>
-      <span class="roles">{{ auth.realmRoles().join(', ') }}</span>
+      <app-role-badges [roleIds]="auth.realmRoles()" [compact]="true" />
       <button type="button" class="btn btn-ghost" (click)="auth.logout()">Sign out</button>
     } @else {
       <a routerLink="/login" class="btn btn-primary">Sign in</a>

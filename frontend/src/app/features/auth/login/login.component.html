@@ -1,7 +1,11 @@
 <section class="login-page">
+  <div class="login-brand">
+    <img src="/logo-dark.png" alt="bidflow — Leilões que movem o futuro" class="login-logo" />
+  </div>
+
   <div class="login-card card">
-    <h1>Sign in to BidFlow</h1>
-    <p class="subtitle">Use your BidFlow account. You stay on this page — no redirect to Keycloak.</p>
+    <h1>Sign in to <span class="text-gradient">bidflow</span></h1>
+    <p class="subtitle">Use your Bidflow account. You stay on this page — no redirect to Keycloak.</p>
 
     <form [formGroup]="form" (ngSubmit)="submit()">
       <label>
@@ -24,11 +28,22 @@
     </form>
 
     <div class="demo-users">
-      <span class="demo-label">Quick fill:</span>
-      <button type="button" class="chip" (click)="fillDemo('seller1')">Seller</button>
-      <button type="button" class="chip" (click)="fillDemo('bidder1')">Bidder</button>
-      <button type="button" class="chip" (click)="fillDemo('admin1')">Admin</button>
+      <span class="demo-label">Quick fill</span>
+      <button type="button" class="chip demo-chip" (click)="fillDemo('seller1')">
+        <span class="demo-role">Seller</span>
+        <span class="demo-desc">Create &amp; run auctions</span>
+      </button>
+      <button type="button" class="chip demo-chip" (click)="fillDemo('bidder1')">
+        <span class="demo-role">Bidder</span>
+        <span class="demo-desc">Bid on live listings</span>
+      </button>
+      <button type="button" class="chip demo-chip" (click)="fillDemo('admin1')">
+        <span class="demo-role">Admin</span>
+        <span class="demo-desc">Full access</span>
+      </button>
     </div>
+
+    <p class="demo-footnote">Password for all demo accounts: <code>password</code></p>
 
     <a routerLink="/" class="back">← Back to auctions</a>
   </div>

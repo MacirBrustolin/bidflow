@@ -4,59 +4,159 @@
       <h1>Live auctions</h1>
       <p class="subtitle">Browse auctions and open a room for real-time bids.</p>
     </div>
-    @if (auth.authenticated()) {
+    @if (canCreate()) {
       <a routerLink="/auctions/new" class="btn btn-primary">New auction</a>
     }
   </div>
 
-  @if (!auth.authenticated()) {
+  @if (guestMode()) {
+    <p class="subtitle guest-banner">
+      Browsing ended auctions as a guest.
+      <a routerLink="/login">Sign in</a> to bid or manage listings.
+    </p>
+  }
+
+  <div class="search-bar">
+    <input
+      type="search"
+      class="search-input"
+      [(ngModel)]="searchInput"
+      placeholder="Search title or description…"
+      (keyup.enter)="applySearch()"
+    />
+    <button type="button" class="btn btn-secondary" (click)="applySearch()">Search</button>
+    @if (searchQuery()) {
+      <button type="button" class="btn btn-ghost" (click)="clearSearch()">Clear</button>
+    }
+  </div>
+
+  <div class="filters">
+    @if (!guestMode()) {
+      <div class="filter-group">
+        <span class="filter-label">Scope</span>
+        <button type="button" class="chip" [class.active]="listScope() === 'ALL'" (click)="setScope('ALL')">
+          All auctions
+        </button>
+        @if (auth.hasRealmRole('SELLER', 'ADMIN')) {
+          <button type="button" class="chip" [class.active]="listScope() === 'MINE'" (click)="setScope('MINE')">
+            My auctions
+          </button>
+        }
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label">Status</span>
+        <button type="button" class="chip" [class.active]="statusFilter() === 'ALL'" (click)="setFilter('ALL')">All</button>
+        <button type="button" class="chip" [class.active]="statusFilter() === 'DRAFT'" (click)="setFilter('DRAFT')">Draft</button>
+        <button type="button" class="chip" [class.active]="statusFilter() === 'LIVE'" (click)="setFilter('LIVE')">Live</button>
+        <button type="button" class="chip" [class.active]="statusFilter() === 'ENDED'" (click)="setFilter('ENDED')">Ended</button>
+      </div>
+    } @else {
+      <div class="filter-group">
+        <span class="filter-label">Status</span>
+        <button type="button" class="chip" [class.active]="statusFilter() === 'ENDED'" (click)="setFilter('ENDED')">Ended</button>
+      </div>
+    }
+
+    <div class="filter-group">
+      <span class="filter-label">Sort</span>
+      <button type="button" class="chip" [class.active]="sortBy() === 'NEWEST'" (click)="setSort('NEWEST')">Newest</button>
+      <button type="button" class="chip" [class.active]="sortBy() === 'ENDING_SOON'" (click)="setSort('ENDING_SOON')">Ending soon</button>
+      <button type="button" class="chip" [class.active]="sortBy() === 'PRICE_HIGH'" (click)="setSort('PRICE_HIGH')">Price ↓</button>
+      <button type="button" class="chip" [class.active]="sortBy() === 'PRICE_LOW'" (click)="setSort('PRICE_LOW')">Price ↑</button>
+    </div>
+
+    @if (!guestMode() && auth.authenticated()) {
+      <div class="filter-group">
+        <button type="button" class="chip" [class.active]="watchlistOnly()" (click)="toggleWatchlistFilter()">
+          Watchlist
+        </button>
+      </div>
+    }
+
+    <button type="button" class="btn btn-ghost filter-refresh" (click)="load()">Refresh</button>
+  </div>
+
+  @if (loading()) {
+    <p class="state">Loading auctions…</p>
+  } @else if (error()) {
+    <p class="state error">{{ error() }}</p>
+  } @else if (auctions().length === 0) {
+    <p class="state">No auctions found.</p>
+  } @else {
+    <div class="grid">
+      @for (auction of auctions(); track auction.id) {
+        <article class="card">
+          <div class="card-top">
+            <div class="card-badges">
+              <span class="badge" [class]="statusClass(auction.status)">{{ auction.status }}</span>
+              @if (auction.hasReserve) {
+                <span class="badge reserve">Reserve</span>
+              }
+              @if (auction.watched) {
+                <span class="badge watched">Watching</span>
+              }
+            </div>
+            <span class="price">${{ auction.currentPrice | number: '1.2-2' }}</span>
+          </div>
+          <h2>{{ auction.title }}</h2>
+          <p class="description">{{ auction.description || 'No description' }}</p>
+          <dl class="meta">
+            <div class="meta-cell">
+              <dt>Starting</dt>
+              <dd>${{ auction.startingPrice | number: '1.2-2' }}</dd>
+            </div>
+            <div class="meta-cell">
+              <dt>Min increment</dt>
+              <dd>${{ auction.minBidIncrement | number: '1.2-2' }}</dd>
+            </div>
+            <div class="meta-cell">
+              <dt>Created</dt>
+              <dd>{{ auction.createdAt | date: 'medium' }}</dd>
+            </div>
+            @if (auction.endsAt && auction.status === 'LIVE') {
+              <div class="meta-cell">
+                <dt>Ends</dt>
+                <dd>{{ auction.endsAt | date: 'medium' }}</dd>
+              </div>
+            }
+          </dl>
+          @if (reserveLabel(auction); as reserveText) {
+            <p class="reserve-hint">{{ reserveText }}</p>
+          }
+          <div class="card-actions">
+            @if (!guestMode() && auth.authenticated()) {
+              <button
+                type="button"
+                class="btn btn-ghost"
+                (click)="toggleWatch(auction, $event)"
+                [attr.aria-pressed]="auction.watched"
+              >
+                {{ auction.watched ? '★ Watching' : '☆ Watch' }}
+              </button>
+            }
+            <a [routerLink]="['/auctions', auction.id]" class="btn btn-secondary">Open auction</a>
+          </div>
+        </article>
+      }
+    </div>
+
+    <app-pagination
+      [page]="page()"
+      [totalPages]="totalPages()"
+      [totalElements]="totalElements()"
+      (pageChange)="goToPage($event)"
+    />
+  }
+
+  @if (!auth.authenticated() && !guestMode()) {
     <div class="card sign-in-card">
       <h2>Sign in to continue</h2>
       <p class="subtitle">
-        The API requires a JWT. Use <strong>seller1</strong>, <strong>bidder1</strong>, or
-        <strong>admin1</strong> (password <code>password</code>).
+        Use <strong>seller1</strong>, <strong>bidder1</strong>, or <strong>admin1</strong> (password
+        <code>password</code>).
       </p>
       <a routerLink="/login" class="btn btn-primary">Sign in</a>
     </div>
-  } @else {
-    <div class="filters">
-      <button type="button" class="chip" [class.active]="statusFilter() === 'ALL'" (click)="setFilter('ALL')">All</button>
-      <button type="button" class="chip" [class.active]="statusFilter() === 'DRAFT'" (click)="setFilter('DRAFT')">Draft</button>
-      <button type="button" class="chip" [class.active]="statusFilter() === 'LIVE'" (click)="setFilter('LIVE')">Live</button>
-      <button type="button" class="chip" [class.active]="statusFilter() === 'ENDED'" (click)="setFilter('ENDED')">Ended</button>
-      <button type="button" class="btn btn-ghost" (click)="load()">Refresh</button>
-    </div>
-
-    @if (loading()) {
-      <p class="state">Loading auctions…</p>
-    } @else if (error()) {
-      <p class="state error">{{ error() }}</p>
-    } @else if (auctions().length === 0) {
-      <p class="state">No auctions found.</p>
-    } @else {
-      <div class="grid">
-        @for (auction of auctions(); track auction.id) {
-          <article class="card">
-            <div class="card-top">
-              <span class="badge" [class]="statusClass(auction.status)">{{ auction.status }}</span>
-              <span class="price">${{ auction.currentPrice | number: '1.2-2' }}</span>
-            </div>
-            <h2>{{ auction.title }}</h2>
-            <p class="description">{{ auction.description || 'No description' }}</p>
-            <dl class="meta">
-              <div>
-                <dt>Starting</dt>
-                <dd>${{ auction.startingPrice | number: '1.2-2' }}</dd>
-              </div>
-              <div>
-                <dt>Created</dt>
-                <dd>{{ auction.createdAt | date: 'medium' }}</dd>
-              </div>
-            </dl>
-            <a [routerLink]="['/auctions', auction.id]" class="btn btn-secondary">Open auction</a>
-          </article>
-        }
-      </div>
-    }
   }
 </section>

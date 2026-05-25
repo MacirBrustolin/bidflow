@@ -1,19 +1,39 @@
-.sign-in-card {
-  margin-top: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+.create-page {
+  max-width: 960px;
 }
 
-.narrow {
-  max-width: 560px;
+.create-intro {
+  margin-bottom: 1.5rem;
+}
+
+.create-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 800px) {
+  .create-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.access-denied {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.access-denied h2 {
+  font-size: 1.1rem;
+  margin: 0;
 }
 
 .form {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  margin-top: 1.5rem;
 }
 
 label {
@@ -28,13 +48,22 @@ input,
 textarea {
   width: 100%;
   border: 1px solid var(--border);
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(var(--brand-dark-rgb), 0.6);
   color: var(--text);
   border-radius: 0.75rem;
   padding: 0.75rem 0.9rem;
   font: inherit;
 }
 
+.hint,
+.form-note {
+  font-size: 0.85rem;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0;
+}
+
 .error {
-  color: #fca5a5;
+  color: var(--error-muted);
+  margin: 0;
 }

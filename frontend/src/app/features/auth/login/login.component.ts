@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '../../../core/auth/auth.service';
 
@@ -14,6 +14,7 @@ export class LoginComponent {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly submitting = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -35,7 +36,8 @@ export class LoginComponent {
 
     try {
       await this.auth.loginWithPassword(username, password);
-      await this.router.navigate(['/']);
+      const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') || '/';
+      await this.router.navigateByUrl(returnUrl);
     } catch (err) {
       this.error.set(err instanceof Error ? err.message : 'Sign in failed');
       this.submitting.set(false);

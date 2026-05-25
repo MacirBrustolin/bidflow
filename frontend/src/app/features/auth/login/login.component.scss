@@ -1,7 +1,21 @@
 .login-page {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1rem 0 2rem;
+}
+
+.login-brand {
+  display: flex;
   justify-content: center;
-  padding: 2rem 0;
+  width: 100%;
+}
+
+.login-logo {
+  width: min(100%, 420px);
+  height: auto;
+  object-fit: contain;
 }
 
 .login-card {
@@ -33,11 +47,17 @@ label {
 
 input {
   border: 1px solid var(--border);
-  background: rgba(15, 23, 42, 0.6);
+  background: var(--overlay-input);
   color: var(--text);
   border-radius: 0.75rem;
   padding: 0.75rem 0.9rem;
   font: inherit;
+}
+
+input:focus {
+  outline: none;
+  border-color: var(--brand-accent);
+  box-shadow: 0 0 0 2px rgba(var(--brand-accent-rgb), 0.2);
 }
 
 .full {
@@ -45,20 +65,46 @@ input {
 }
 
 .error {
-  color: #fca5a5;
+  color: var(--error-muted);
   margin: 0;
 }
 
 .demo-users {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: 0.5rem;
 }
 
 .demo-label {
   color: var(--muted);
   font-size: 0.85rem;
+}
+
+.demo-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  width: 100%;
+  text-align: left;
+  border-radius: 0.75rem;
+  padding: 0.65rem 0.85rem;
+}
+
+.demo-role {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.demo-desc {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.demo-footnote {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
 }
 
 .back {

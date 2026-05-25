@@ -45,7 +45,11 @@ public class KafkaConsumerConfig {
         var config = new HashMap<>(kafkaProperties.buildConsumerProperties());
         config.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         var jsonDeserializer = new JsonDeserializer<>(type, false);
-        jsonDeserializer.addTrustedPackages("com.bidflow.notification.messaging");
+        jsonDeserializer.addTrustedPackages(
+                "com.bidflow.notification.messaging",
+                "com.bidflow.auction.messaging",
+                "com.bidflow.bid.messaging"
+        );
         return new DefaultKafkaConsumerFactory<>(config, new StringDeserializer(), jsonDeserializer);
     }
 

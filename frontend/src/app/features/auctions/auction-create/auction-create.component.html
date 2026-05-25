@@ -1,38 +1,69 @@
-<section class="page narrow">
-  <h1>Create auction</h1>
-  <p class="subtitle">Sellers can list a new item and start a live session when ready.</p>
+<section class="page create-page">
+  <div class="create-intro">
+    <h1>Create auction</h1>
+    <p class="subtitle">List a new item as a seller. Bidders join once you start the live session.</p>
+  </div>
 
-  @if (!auth.authenticated()) {
-    <div class="card sign-in-card">
-      <p>Sign in as <strong>seller1</strong> or <strong>admin1</strong> to create auctions.</p>
-      <a routerLink="/login" class="btn btn-primary">Sign in</a>
-    </div>
-  } @else if (!auth.hasRealmRole('SELLER', 'ADMIN')) {
-    <p class="state">Your account does not have the SELLER role.</p>
-  } @else {
-    <form [formGroup]="form" (ngSubmit)="submit()" class="form card">
-      <label>
-        Title
-        <input formControlName="title" placeholder="Vintage watch" />
-      </label>
+  <div class="create-layout">
+    @if (!auth.hasRealmRole('SELLER', 'ADMIN')) {
+      <div class="card access-denied">
+        <h2>Seller role required</h2>
+        <p class="hint">
+          Your account can browse and bid, but only users with the <strong>Seller</strong> role can create
+          auctions. Sign in as <code>seller1</code> or <code>admin1</code> to try listing.
+        </p>
+        <a routerLink="/login" class="btn btn-primary">Sign in with another account</a>
+      </div>
+      <app-permissions-panel />
+    } @else {
+      <form [formGroup]="form" (ngSubmit)="submit()" class="form card">
+        <label>
+          Title
+          <input formControlName="title" placeholder="Vintage watch" />
+        </label>
 
-      <label>
-        Description
-        <textarea formControlName="description" rows="4" placeholder="Optional details"></textarea>
-      </label>
+        <label>
+          Description
+          <textarea formControlName="description" rows="4" placeholder="Optional details"></textarea>
+        </label>
 
-      <label>
-        Starting price
-        <input formControlName="startingPrice" type="number" min="0.01" step="0.01" />
-      </label>
+        <label>
+          Starting price
+          <input formControlName="startingPrice" type="number" min="0.01" step="0.01" />
+        </label>
 
-      @if (error()) {
-        <p class="error">{{ error() }}</p>
-      }
+        <label>
+          Minimum bid increment
+          <input formControlName="minBidIncrement" type="number" min="0.01" step="0.01" />
+        </label>
 
-      <button type="submit" class="btn btn-primary" [disabled]="submitting()">
-        {{ submitting() ? 'Creating…' : 'Create auction' }}
-      </button>
-    </form>
-  }
+        <label>
+          Reserve price (optional)
+          <input formControlName="reservePrice" type="number" min="0.01" step="0.01" />
+          <small class="hint">Hidden from bidders until the auction ends. Must be at least the starting price.</small>
+        </label>
+
+        <label>
+          Scheduled end (optional)
+          <input formControlName="endsAt" type="datetime-local" />
+          <small class="hint">Auction auto-closes at this time once live.</small>
+        </label>
+
+        <p class="form-note">
+          Anyone with the <strong>Bidder</strong> role can place bids after you start the session. You cannot bid
+          on your own listing.
+        </p>
+
+        @if (error()) {
+          <p class="error">{{ error() }}</p>
+        }
+
+        <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+          {{ submitting() ? 'Creating…' : 'Create auction' }}
+        </button>
+      </form>
+
+      <app-permissions-panel />
+    }
+  </div>
 </section>

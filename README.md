@@ -3,16 +3,31 @@
 1. Have docker installed
 2. Have Kind (Kubernetes for docker) installed
 
-## How to run
+## Quick start (Docker Compose)
+
+For local development without Kubernetes:
+
+```bash
+docker compose up -d                    # Postgres, Redpanda, Keycloak
+docker compose --profile apps up -d --build   # + microservices (optional)
+cd frontend && npm install && npm start
+```
+
+See [BIDFLOW.md](BIDFLOW.md) for ports and test users.
+
+## How to run (Kubernetes / Kind)
 
 1. run (creates the cluster): `kind create cluster --config "k8s/kind/config.yaml"` on the project folder;
 2. run:
    `kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml`
-3. If on windows, run: `.\scripts\deploy-all.ps1` on the terminal (power shell)
+3. Deploy the stack:
+   - **Windows (PowerShell):** `.\scripts\deploy-all.ps1`
+   - **Linux/macOS:** `./scripts/linux-deploy/deploy-all.sh`
 4. Open "C:\Windows\System32\drivers\etc\hosts" as adm and add:
 
 | Host                     |
 |--------------------------|
+| 127.0.0.1 app.local      |
 | 127.0.0.1 api.local      |
 | 127.0.0.1 keycloak.local |
 | 127.0.0.1 config.local   |

@@ -14,10 +14,10 @@ function showBootstrapError(error: unknown): void {
   const message = error instanceof Error ? error.message : String(error);
   if (root) {
     root.innerHTML = `
-      <div style="padding:2rem;font-family:system-ui;color:#fecaca;background:#020617;max-width:640px;margin:0 auto">
-        <h2 style="color:#e2e8f0">BidFlow failed to start</h2>
-        <pre style="white-space:pre-wrap;color:#fca5a5">${message}</pre>
-        <p style="color:#94a3b8">Open DevTools (F12) → Console for the full stack trace.</p>
+      <div style="padding:2rem;font-family:Inter,system-ui;color:#fecaca;background:#0b1426;max-width:640px;margin:0 auto">
+        <h2 style="color:#f1f3f6">bidflow não iniciou</h2>
+        <pre style="white-space:pre-wrap;color:var(--error-muted)">${message}</pre>
+        <p style="color:#8b9cb8">Abra o DevTools (F12) → Console para o stack trace completo.</p>
       </div>`;
   }
 }

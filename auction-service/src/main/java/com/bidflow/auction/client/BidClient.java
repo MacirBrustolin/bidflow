@@ -1,12 +1,11 @@
 package com.bidflow.auction.client;
 
+import com.bidflow.auction.domain.dto.LeaderBid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
-import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,9 +20,9 @@ public class BidClient {
                 .build();
     }
 
-    public Optional<LeaderBid> findLeader(UUID auctionId, String bearerToken) {
+    public Optional<LeaderBid> findLeader(final UUID auctionId, final String bearerToken) {
         try {
-            var leader = restClient.get()
+            final LeaderBid leader = restClient.get()
                     .uri("/bids/leader?auctionId={auctionId}", auctionId)
                     .header(HttpHeaders.AUTHORIZATION, bearerToken)
                     .retrieve()
@@ -32,14 +31,5 @@ public class BidClient {
         } catch (Exception ex) {
             return Optional.empty();
         }
-    }
-
-    public record LeaderBid(
-            UUID id,
-            UUID auctionId,
-            String bidderId,
-            BigDecimal amount,
-            Instant placedAt
-    ) {
     }
 }

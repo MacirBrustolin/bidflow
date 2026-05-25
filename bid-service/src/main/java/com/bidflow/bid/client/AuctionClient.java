@@ -24,6 +24,33 @@ public class AuctionClient {
                 .build();
     }
 
+    public AuctionSnapshot getPublicEnded(UUID auctionId) {
+        try {
+            return restClient.get()
+                    .uri("/auctions/public/{id}", auctionId)
+                    .retrieve()
+                    .body(AuctionSnapshot.class);
+        } catch (RestClientResponseException ex) {
+            throw toResponseStatus(ex);
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to load auction", ex);
+        }
+    }
+
+    public AuctionSnapshot getAuction(UUID auctionId, String bearerToken) {
+        try {
+            return restClient.get()
+                    .uri("/auctions/{id}", auctionId)
+                    .header(HttpHeaders.AUTHORIZATION, bearerToken)
+                    .retrieve()
+                    .body(AuctionSnapshot.class);
+        } catch (RestClientResponseException ex) {
+            throw toResponseStatus(ex);
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to load auction", ex);
+        }
+    }
+
     public AuctionSnapshot acceptBid(UUID auctionId, BigDecimal amount, String bearerToken) {
         try {
             return restClient.post()
@@ -40,14 +67,52 @@ public class AuctionClient {
         }
     }
 
+    public AuctionSnapshot getAuctionSystem(UUID auctionId) {
+        try {
+            return restClient.get()
+                    .uri("/auctions/{id}/snapshot-system", auctionId)
+                    .header("X-Bidflow-Internal-Service", "bid-service")
+                    .retrieve()
+                    .body(AuctionSnapshot.class);
+        } catch (RestClientResponseException ex) {
+            throw toResponseStatus(ex);
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to load auction snapshot", ex);
+        }
+    }
+
+    public AuctionSnapshot acceptBidSystem(UUID auctionId, BigDecimal amount, String bidderId) {
+        try {
+            return restClient.post()
+                    .uri("/auctions/{id}/accept-bid-system", auctionId)
+                    .header("X-Bidflow-Internal-Service", "bid-service")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("amount", amount, "bidderId", bidderId))
+                    .retrieve()
+                    .body(AuctionSnapshot.class);
+        } catch (RestClientResponseException ex) {
+            throw toResponseStatus(ex);
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to accept system bid on auction", ex);
+        }
+    }
+
     public record AuctionSnapshot(
             UUID id,
             String sellerId,
             String status,
             BigDecimal currentPrice,
+            BigDecimal minBidIncrement,
             String leadingBidderId,
-            String winningBidderId
+            String leadingBidderUsername,
+            String leadingBidderEmail,
+            String winningBidderId,
+            String title
     ) {
+        public BigDecimal minimumNextBid() {
+            var increment = minBidIncrement != null ? minBidIncrement : BigDecimal.ONE;
+            return currentPrice.add(increment);
+        }
     }
 
     private static ResponseStatusException toResponseStatus(RestClientResponseException ex) {

@@ -8,12 +8,17 @@ public record AuctionEvent(
         String eventType,
         UUID auctionId,
         String sellerId,
+        String sellerUsername,
         String title,
         String status,
         BigDecimal currentPrice,
         String leadingBidderId,
         String winningBidderId,
         UUID winningBidId,
-        Instant occurredAt
+        String winningBidderUsername,
+        Boolean reserveMet,
+        UUID orderId,
+        Instant occurredAt,
+        Instant endsAt
 ) {
 }

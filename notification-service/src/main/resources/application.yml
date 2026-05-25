@@ -8,8 +8,28 @@ spring:
   config:
     import: optional:configserver:${CONFIG_SERVER_URL:http://config-server:8888}
 
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/notification}
+    username: ${SPRING_DATASOURCE_USERNAME:notification}
+    password: ${SPRING_DATASOURCE_PASSWORD:notification-password}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP:kafka-cluster-kafka-bootstrap.kafka.svc:9092}
+
+  mail:
+    host: ${SPRING_MAIL_HOST:localhost}
+    port: ${SPRING_MAIL_PORT:1025}
+    properties:
+      mail.smtp.auth: false
+      mail.smtp.starttls.enable: false
 
   security:
     oauth2:
@@ -23,6 +43,14 @@ bidflow:
     topics:
       bid-events: bidflow.bid.events
       auction-events: bidflow.auction.events
+  notification:
+    mail:
+      enabled: ${BIDFLOW_MAIL_ENABLED:true}
+      from: noreply@bidflow.local
+    emails-by-username:
+      seller1: seller1@bidflow.com
+      bidder1: bidder1@bidflow.com
+      admin1: admin1@bidflow.com
 
 management:
   endpoints:
@@ -32,9 +60,13 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
-  tracing:
-    sampling:
-      probability: 1.0
+  health:
+    mail:
+      enabled: false
+
+app:
+  email:
+    enabled: false
 
 logging:
   pattern:

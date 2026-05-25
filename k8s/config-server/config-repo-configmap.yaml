@@ -40,6 +40,26 @@ data:
                   args:
                     name: bidService
 
+            - id: orders
+              uri: http://auction-service:8080
+              predicates:
+                - Path=/api/orders/**
+              filters:
+                - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    name: auctionService
+
+            - id: payment-service
+              uri: http://payment-service:8080
+              predicates:
+                - Path=/api/payments/**
+              filters:
+                - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    name: paymentService
+
             # Use http:// so SockJS can call /ws/info (HTTP) and upgrade to WebSocket
             - id: notification-ws
               uri: http://notification-service:8080
@@ -47,6 +67,16 @@ data:
                 - Path=/ws/**
               filters:
                 - StripPrefix=0
+                - name: CircuitBreaker
+                  args:
+                    name: notificationService
+
+            - id: notification-api
+              uri: http://notification-service:8080
+              predicates:
+                - Path=/api/notifications/**
+              filters:
+                - StripPrefix=1
                 - name: CircuitBreaker
                   args:
                     name: notificationService
@@ -64,6 +94,8 @@ data:
           bidService:
             baseConfig: default
           notificationService:
+            baseConfig: default
+          paymentService:
             baseConfig: default
       timelimiter:
         configs:
@@ -97,6 +129,15 @@ data:
         base-url: http://auction-service:8080
 
   notification-service.yml: |
+    spring:
+      security:
+        oauth2:
+          resourceserver:
+            jwt:
+              issuer-uri: http://keycloak.local/realms/bidflow
+              jwk-set-uri: http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs
+
+  payment-service.yml: |
     spring:
       security:
         oauth2:

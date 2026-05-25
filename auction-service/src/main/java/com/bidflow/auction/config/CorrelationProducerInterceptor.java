@@ -11,8 +11,8 @@ public class CorrelationProducerInterceptor<K, V> implements ProducerInterceptor
     private final ProducerInterceptor<K, V> delegate = KafkaCorrelation.producerInterceptor();
 
     @Override
-    public ProducerRecord<K, V> onSend(ProducerRecord<K, V> record) {
-        return delegate.onSend(record);
+    public ProducerRecord<K, V> onSend(ProducerRecord<K, V> producerRecord) {
+        return delegate.onSend(producerRecord);
     }
 
     @Override

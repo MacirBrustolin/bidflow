@@ -9,6 +9,9 @@
     "target": "http://keycloak.local",
     "secure": false,
     "changeOrigin": true,
+    "headers": {
+      "Host": "keycloak.local"
+    },
     "logLevel": "debug",
     "pathRewrite": {
       "^/auth": ""

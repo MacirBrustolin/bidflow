@@ -1,0 +1,29 @@
+<section class="page">
+  <h1>My orders</h1>
+  <p class="subtitle">Checkout stubs for auctions you won or sold.</p>
+
+  @if (loading()) {
+    <p class="state">Loading orders…</p>
+  } @else if (error()) {
+    <p class="state error">{{ error() }}</p>
+  } @else if (orders().length === 0) {
+    <p class="state">No orders yet. Win an auction to see checkout here.</p>
+  } @else {
+    <ul class="order-list">
+      @for (order of orders(); track order.id) {
+        <li class="card order-card">
+          <div class="order-head">
+            <span class="badge" [class]="order.status.toLowerCase()">{{ order.status }}</span>
+            <span class="role">{{ roleLabel(order) }}</span>
+          </div>
+          <p class="amount">${{ order.amount | number: '1.2-2' }}</p>
+          <p class="meta">
+            Auction <a [routerLink]="['/auctions', order.auctionId]">{{ order.auctionId }}</a>
+            · {{ order.createdAt | date: 'medium' }}
+          </p>
+          <a [routerLink]="['/orders', order.id]" class="btn btn-secondary">View checkout</a>
+        </li>
+      }
+    </ul>
+  }
+</section>

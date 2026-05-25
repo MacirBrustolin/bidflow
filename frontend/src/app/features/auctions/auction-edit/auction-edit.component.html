@@ -1,0 +1,56 @@
+<section class="page narrow">
+  <h1>Edit auction</h1>
+  <p class="subtitle">Update draft details before going live.</p>
+
+  @if (loading()) {
+    <p class="state">Loading…</p>
+  } @else if (error()) {
+    <p class="state error">{{ error() }}</p>
+    <a [routerLink]="['/auctions', auctionId]" class="btn btn-secondary">Back to auction</a>
+  } @else {
+    <form [formGroup]="form" (ngSubmit)="submit()" class="form card">
+      <label>
+        Title
+        <input formControlName="title" />
+      </label>
+
+      <label>
+        Description
+        <textarea formControlName="description" rows="4"></textarea>
+      </label>
+
+      <label>
+        Starting price
+        <input formControlName="startingPrice" type="number" min="0.01" step="0.01" />
+      </label>
+
+      <label>
+        Minimum bid increment
+        <input formControlName="minBidIncrement" type="number" min="0.01" step="0.01" />
+      </label>
+
+      <label>
+        Reserve price (optional)
+        <input formControlName="reservePrice" type="number" min="0.01" step="0.01" />
+        <small class="hint">Minimum price for a successful sale. Bidders do not see this amount.</small>
+      </label>
+
+      <label>
+        Scheduled end (optional)
+        <input formControlName="endsAt" type="datetime-local" />
+        <small class="hint">Auction auto-closes at this time once live.</small>
+      </label>
+
+      @if (error()) {
+        <p class="error">{{ error() }}</p>
+      }
+
+      <div class="actions">
+        <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+          {{ submitting() ? 'Saving…' : 'Save changes' }}
+        </button>
+        <a [routerLink]="['/auctions', auctionId]" class="btn btn-ghost">Cancel</a>
+      </div>
+    </form>
+  }
+</section>

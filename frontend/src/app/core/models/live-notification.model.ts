@@ -3,6 +3,7 @@ export type LiveEventType =
   | 'AUCTION_STARTED'
   | 'AUCTION_ENDED'
   | 'AUCTION_PRICE_UPDATED'
+  | 'AUCTION_EXTENDED'
   | 'AUCTION_CREATED';
 
 export interface LiveNotification<T = unknown> {

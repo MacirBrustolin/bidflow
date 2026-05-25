@@ -5,13 +5,17 @@ Single-page app for the BidFlow auction microservices platform.
 ## Features
 
 - In-app login form (Keycloak password grant, no redirect to Keycloak UI)
-- REST API via gateway proxy (`/api` → `http://api.local`)
+- REST API via same-origin proxy (`/api` → API gateway; in K8s the frontend nginx pod proxies internally)
 - Live bids and auction events over STOMP/SockJS (`/ws` → notification-service)
-- Role-aware UI (`SELLER`, `BIDDER`, `ADMIN`)
+- Role-aware UI (`SELLER`, `BIDDER`, `ADMIN`) with route guards
+- My auctions, edit draft, scheduled end, minimum bid increment
+- Idempotent bids, outbid indicator, confirm-before-end for sellers
+- Guest browsing of ended auctions (public API)
+- Playwright e2e: `npm run e2e`
 
 ## Prerequisites
 
-1. BidFlow stack running in Kubernetes (`api.local`, `keycloak.local` in hosts file).
+1. BidFlow stack running in Kubernetes (`app.local`, `api.local`, `keycloak.local` in hosts file).
 2. Keycloak client **`bidflow-web`** must have **Direct access grants** enabled (for the in-app login form).
    - On an **existing** cluster, run:
      ```powershell
@@ -29,7 +33,9 @@ npm start
 
 Open http://localhost:4200
 
-The dev server proxies `/api` and `/ws` to `http://api.local` (see `proxy.conf.json`).
+Open **http://app.local** when using the frontend Kubernetes deployment (API/auth/ws are proxied by nginx in the pod).
+
+For local `npm start`, the dev server proxies `/api`, `/ws`, and `/auth` to `http://api.local` / `keycloak.local` (see `proxy.conf.json`).
 
 ## Test users
 

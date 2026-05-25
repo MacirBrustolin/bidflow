@@ -6,5 +6,6 @@ export const environment = {
     realm: 'bidflow',
     clientId: 'bidflow-web',
     tokenUrl: '/auth/realms/bidflow/protocol/openid-connect/token',
+    url: '/auth',
   },
 };

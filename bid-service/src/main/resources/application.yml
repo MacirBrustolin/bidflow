@@ -38,6 +38,10 @@ spring:
           jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs}
 
 bidflow:
+  bid:
+    rate-limit:
+      max-requests: 30
+      window-seconds: 60
   kafka:
     topics:
       bid-events: bidflow.bid.events
@@ -57,6 +61,9 @@ management:
   tracing:
     sampling:
       probability: 1.0
+  health:
+    mail:
+      enabled: false
 
 logging:
   pattern:

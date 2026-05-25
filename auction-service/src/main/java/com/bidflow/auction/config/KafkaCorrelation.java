@@ -5,7 +5,9 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerInterceptor;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.internals.RecordHeader;
+import org.jspecify.annotations.NonNull;
 import org.slf4j.MDC;
 import org.springframework.kafka.listener.RecordInterceptor;
 
@@ -22,12 +24,12 @@ public final class KafkaCorrelation {
     public static <K, V> ProducerInterceptor<K, V> producerInterceptor() {
         return new ProducerInterceptor<>() {
             @Override
-            public ProducerRecord<K, V> onSend(ProducerRecord<K, V> record) {
-                var correlationId = MDC.get(CorrelationIdFilter.MDC_KEY);
-                if (correlationId != null && record.headers().lastHeader(HEADER) == null) {
-                    record.headers().add(new RecordHeader(HEADER, correlationId.getBytes(StandardCharsets.UTF_8)));
+            public ProducerRecord<K, V> onSend(ProducerRecord<K, V> producerRecord) {
+                final String correlationId = MDC.get(CorrelationIdFilter.MDC_KEY);
+                if (correlationId != null && producerRecord.headers().lastHeader(HEADER) == null) {
+                    producerRecord.headers().add(new RecordHeader(HEADER, correlationId.getBytes(StandardCharsets.UTF_8)));
                 }
-                return record;
+                return producerRecord;
             }
 
             @Override
@@ -47,16 +49,16 @@ public final class KafkaCorrelation {
     public static <K, V> RecordInterceptor<K, V> consumerInterceptor() {
         return new RecordInterceptor<>() {
             @Override
-            public ConsumerRecord<K, V> intercept(ConsumerRecord<K, V> record, Consumer<K, V> consumer) {
-                var header = record.headers().lastHeader(HEADER);
+            public ConsumerRecord<K, V> intercept(@NonNull ConsumerRecord<K, V> consumerRecord, @NonNull Consumer<K, V> consumer) {
+                final Header header = consumerRecord.headers().lastHeader(HEADER);
                 if (header != null) {
                     MDC.put(CorrelationIdFilter.MDC_KEY, new String(header.value(), StandardCharsets.UTF_8));
                 }
-                return record;
+                return consumerRecord;
             }
 
             @Override
-            public void afterRecord(ConsumerRecord<K, V> record, Consumer<K, V> consumer) {
+            public void afterRecord(@NonNull ConsumerRecord<K, V> consumerRecord, @NonNull Consumer<K, V> consumer) {
                 MDC.remove(CorrelationIdFilter.MDC_KEY);
             }
         };

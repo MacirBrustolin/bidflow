@@ -238,8 +238,11 @@ export class AuthService {
       return;
     }
     const { default: Keycloak } = await import('keycloak-js');
+    const keycloakUrl = environment.keycloak.url.startsWith('/')
+      ? `${window.location.origin}${environment.keycloak.url}`
+      : environment.keycloak.url;
     this.keycloak = new Keycloak({
-      url: 'http://keycloak.local',
+      url: keycloakUrl,
       realm: environment.keycloak.realm,
       clientId: environment.keycloak.clientId,
     });

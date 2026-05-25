@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { PaginationComponent } from '../../../shared/pagination/pagination.component';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -8,15 +9,19 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { AuctionService } from '../../../core/services/auction.service';
 import { BidService } from '../../../core/services/bid.service';
 import { LiveEventsService } from '../../../core/services/live-events.service';
-import { Auction } from '../../../core/models/auction.model';
+import { Auction, minimumNextBid, reserveStatusLabel } from '../../../core/models/auction.model';
 import { Bid } from '../../../core/models/bid.model';
 import { LiveNotification } from '../../../core/models/live-notification.model';
+import { newIdempotencyKey } from '../../../core/util/idempotency';
 
 type FeedStatus = 'connecting' | 'live' | 'disconnected' | 'ended';
 
+const BIDS_PAGE_SIZE = 10;
+const EVENTS_PAGE_SIZE = 10;
+
 @Component({
   selector: 'app-auction-detail',
-  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, RouterLink],
+  imports: [ReactiveFormsModule, DatePipe, DecimalPipe, RouterLink, PaginationComponent],
   templateUrl: './auction-detail.component.html',
   styleUrl: './auction-detail.component.scss',
 })
@@ -32,12 +37,44 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
   protected readonly bids = signal<Bid[]>([]);
   protected readonly events = signal<LiveNotification[]>([]);
   protected readonly loading = signal(true);
-  protected readonly authChecking = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly feedStatus = signal<FeedStatus>('connecting');
   protected readonly actionError = signal<string | null>(null);
   protected readonly placingBid = signal(false);
   protected readonly leaderBidderId = signal<string | null>(null);
+  protected readonly confirmEnd = signal(false);
+  protected readonly now = signal(Date.now());
+  protected readonly guestMode = signal(false);
+  protected readonly bidsPage = signal(0);
+  protected readonly bidsTotalPages = signal(1);
+  protected readonly bidsTotalElements = signal(0);
+  protected readonly eventsPage = signal(0);
+  protected readonly bidsPageSize = BIDS_PAGE_SIZE;
+
+  protected readonly isOwnAuction = computed(() => {
+    const item = this.auction();
+    const userId = this.currentUserId;
+    return !!item && !!userId && item.sellerId === userId;
+  });
+
+  protected readonly canBid = computed(() => {
+    const item = this.auction();
+    if (!item || this.guestMode() || this.isOwnAuction()) {
+      return false;
+    }
+    return this.auth.hasRealmRole('BIDDER', 'ADMIN') && item.status === 'LIVE';
+  });
+
+  protected readonly pagedEvents = computed(() => {
+    const all = this.events();
+    const page = this.eventsPage();
+    const start = page * EVENTS_PAGE_SIZE;
+    return all.slice(start, start + EVENTS_PAGE_SIZE);
+  });
+
+  protected readonly eventsTotalPages = computed(() =>
+    Math.max(1, Math.ceil(this.events().length / EVENTS_PAGE_SIZE))
+  );
 
   protected readonly displayLeaderId = computed(() => {
     const item = this.auction();
@@ -58,33 +95,118 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
     return bids.reduce((best, bid) => (bid.amount > best.amount ? bid : best), bids[0]);
   });
 
-  protected readonly bidForm = this.fb.nonNullable.group({
-    amount: [0, [Validators.required, Validators.min(0.01)]],
+  protected readonly minimumBidAmount = computed(() => {
+    const item = this.auction();
+    return item ? minimumNextBid(item) : 0;
   });
 
+  protected readonly isOutbid = computed(() => {
+    const item = this.auction();
+    const userId = this.currentUserId;
+    if (!item || item.status !== 'LIVE' || !userId || this.isOwnAuction()) {
+      return false;
+    }
+    const leader = this.displayLeaderId();
+    const userHasBid = this.bids().some((bid) => bid.bidderId === userId);
+    return userHasBid && leader != null && leader !== userId;
+  });
+
+  protected readonly timeUntilEndLabel = computed(() => {
+    const item = this.auction();
+    if (!item?.endsAt || item.status !== 'LIVE') {
+      return null;
+    }
+    const ms = new Date(item.endsAt).getTime() - this.now();
+    if (ms <= 0) {
+      return 'Scheduled end passed — closing soon';
+    }
+    const totalSeconds = Math.floor(ms / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    if (hours > 0) {
+      return `${hours}h ${minutes}m ${seconds}s remaining`;
+    }
+    if (minutes > 0) {
+      return `${minutes}m ${seconds}s remaining`;
+    }
+    return `${seconds}s remaining`;
+  });
+
+  protected readonly bidForm = this.fb.nonNullable.group({
+    amount: [0, [Validators.required, Validators.min(0.01)]],
+    maxAmount: [''],
+  });
+
+  protected readonly myProxyMax = signal<number | null>(null);
+
   private liveSub?: Subscription;
+  private countdownTimer?: ReturnType<typeof setInterval>;
+  private pendingBidKey: string | null = null;
   protected auctionId = '';
 
   ngOnInit(): void {
     this.auctionId = this.route.snapshot.paramMap.get('id') ?? '';
+    this.countdownTimer = setInterval(() => this.now.set(Date.now()), 1000);
     void this.auth.init().then(() => {
-      this.authChecking.set(false);
-      if (!this.auth.authenticated()) {
-        this.loading.set(false);
-        return;
-      }
+      this.guestMode.set(!this.auth.authenticated());
       this.loadAuction();
       this.loadBids();
+      if (!this.guestMode() && this.auth.authenticated()) {
+        this.loadProxyBid();
+        this.connectLive();
+      } else {
+        this.loading.set(false);
+        this.feedStatus.set('ended');
+      }
     });
-    this.connectLive();
   }
 
   ngOnDestroy(): void {
     this.liveSub?.unsubscribe();
+    if (this.countdownTimer) {
+      clearInterval(this.countdownTimer);
+    }
   }
 
   get currentUserId(): string | undefined {
     return this.auth.userId() ?? undefined;
+  }
+
+  canManage(item: Auction): boolean {
+    return (
+      this.auth.hasRealmRole('ADMIN') ||
+      (this.auth.hasRealmRole('SELLER') && item.sellerId === this.currentUserId)
+    );
+  }
+
+  goToBidsPage(next: number): void {
+    this.bidsPage.set(next);
+    this.loadBids();
+  }
+
+  reserveLabel(): string | null {
+    const item = this.auction();
+    if (!item) {
+      return null;
+    }
+    return reserveStatusLabel(item, this.isOwnAuction());
+  }
+
+  toggleWatch(): void {
+    const item = this.auction();
+    if (!item || this.guestMode()) {
+      return;
+    }
+    this.auctionService.toggleWatch(item.id).subscribe({
+      next: ({ watched }) => {
+        this.auction.update((a) => (a ? { ...a, watched } : a));
+      },
+    });
+  }
+
+  goToEventsPage(next: number): void {
+    this.eventsPage.set(next);
   }
 
   leaderLabel(bidderId: string | null | undefined): string {
@@ -114,14 +236,20 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
     }
   }
 
-  loadAuction(): void {
-    this.loading.set(true);
+  loadAuction(options: { showLoading?: boolean } = {}): void {
+    const showLoading = options.showLoading ?? true;
+    if (showLoading) {
+      this.loading.set(true);
+    }
     this.error.set(null);
-    this.auctionService.get(this.auctionId).subscribe({
+    const request = this.guestMode()
+      ? this.auctionService.getPublicEnded(this.auctionId)
+      : this.auctionService.get(this.auctionId);
+    request.subscribe({
       next: (auction) => {
         this.auction.set(auction);
         this.syncLeaderFromAuction(auction);
-        this.bidForm.patchValue({ amount: Math.max(auction.currentPrice + 1, auction.startingPrice) });
+        this.patchBidFormMinimum(auction);
         if (auction.status === 'ENDED') {
           this.feedStatus.set('ended');
         }
@@ -134,13 +262,26 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
     });
   }
 
+  loadProxyBid(): void {
+    this.bidService.getProxyBid(this.auctionId).subscribe({
+      next: (proxy) => this.myProxyMax.set(proxy.maxAmount),
+      error: () => this.myProxyMax.set(null),
+    });
+  }
+
   loadBids(): void {
-    this.bidService.listByAuction(this.auctionId).subscribe({
-      next: (bids) => {
-        this.bids.set(bids);
+    const request = this.guestMode()
+      ? this.bidService.listPublicByAuctionPage(this.auctionId, this.bidsPage(), BIDS_PAGE_SIZE)
+      : this.bidService.listByAuctionPage(this.auctionId, this.bidsPage(), BIDS_PAGE_SIZE);
+    request.subscribe({
+      next: (page) => {
+        this.bids.set(page.content);
+        this.bidsPage.set(page.page);
+        this.bidsTotalPages.set(Math.max(page.totalPages, 1));
+        this.bidsTotalElements.set(page.totalElements);
         const item = this.auction();
-        if (!item?.leadingBidderId && !item?.winningBidderId) {
-          const leader = bids.reduce<Bid | null>(
+        if (!item?.leadingBidderId && !item?.winningBidderId && page.content.length > 0) {
+          const leader = page.content.reduce<Bid | null>(
             (best, bid) => (!best || bid.amount > best.amount ? bid : best),
             null
           );
@@ -170,43 +311,79 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
         this.events.update((items) => [event.data, ...items].slice(0, 50));
         this.applyLiveEvent(event.data);
       },
-      error: () => {
-        if (this.auction()?.status !== 'ENDED') {
-          this.feedStatus.set('disconnected');
-          this.actionError.set('Live feed disconnected. Check that /ws is proxied to api.local.');
+      error: (err: unknown) => {
+        if (this.auction()?.status === 'ENDED') {
+          return;
         }
+        this.feedStatus.set('disconnected');
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Live feed disconnected. Sign in again and refresh the page.';
+        this.actionError.set(message);
       },
     });
   }
 
   startAuction(): void {
+    this.confirmEnd.set(false);
     this.runAction(() => this.auctionService.start(this.auctionId));
   }
 
-  endAuction(): void {
+  requestEndAuction(): void {
+    if (!this.confirmEnd()) {
+      this.confirmEnd.set(true);
+      return;
+    }
+    this.confirmEnd.set(false);
     this.runAction(() => this.auctionService.end(this.auctionId));
+  }
+
+  cancelEndConfirm(): void {
+    this.confirmEnd.set(false);
   }
 
   placeBid(): void {
     const auction = this.auction();
-    if (!auction || this.bidForm.invalid) {
+    if (!auction || this.bidForm.invalid || this.placingBid()) {
       this.bidForm.markAllAsTouched();
       return;
     }
 
     const amount = this.bidForm.controls.amount.value;
-    if (amount <= auction.currentPrice) {
-      this.actionError.set(`Bid must be higher than $${auction.currentPrice}`);
+    const maxRaw = this.bidForm.controls.maxAmount.value;
+    const maxAmount = maxRaw !== '' && maxRaw != null ? Number(maxRaw) : undefined;
+    const minBid = minimumNextBid(auction);
+    if (amount < minBid) {
+      this.actionError.set(
+        `Bid must be at least $${minBid} (current $${auction.currentPrice} + increment $${auction.minBidIncrement ?? 1})`
+      );
       return;
+    }
+    if (maxAmount != null && maxAmount < amount) {
+      this.actionError.set('Maximum bid must be at least your bid amount.');
+      return;
+    }
+
+    if (!this.pendingBidKey) {
+      this.pendingBidKey = newIdempotencyKey();
     }
 
     this.placingBid.set(true);
     this.actionError.set(null);
-    this.bidService.place({ auctionId: this.auctionId, amount }).subscribe({
-      next: () => {
+    this.bidService
+      .place({ auctionId: this.auctionId, amount, maxAmount }, this.pendingBidKey)
+      .subscribe({
+      next: (bid) => {
         this.placingBid.set(false);
+        this.pendingBidKey = null;
+        this.upsertBid(bid);
+        this.patchAuctionFromBid(bid.amount, bid.bidderId);
+        if (maxAmount != null) {
+          this.myProxyMax.set(maxAmount);
+        }
+        this.loadAuction({ showLoading: false });
         this.loadBids();
-        this.loadAuction();
       },
       error: (err) => {
         this.actionError.set(err?.error?.message ?? 'Bid rejected.');
@@ -216,8 +393,20 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
   }
 
   isLeadingBid(bid: Bid): boolean {
-    const leader = this.leadingBid();
-    return leader?.id === bid.id;
+    const item = this.auction();
+    const leaderId = this.displayLeaderId();
+    if (!item || !leaderId) {
+      return false;
+    }
+    return bid.bidderId === leaderId && bid.amount === item.currentPrice;
+  }
+
+  eventTrackId(event: LiveNotification): string {
+    const payload = event.payload as Record<string, unknown>;
+    if (event.type === 'BID_PLACED' && typeof payload['bidId'] === 'string') {
+      return `${event.type}-${payload['bidId']}`;
+    }
+    return `${event.type}-${event.timestamp}`;
   }
 
   eventSummary(event: LiveNotification): string {
@@ -234,6 +423,8 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
         return 'Auction is now live';
       case 'AUCTION_ENDED':
         return `Auction ended at $${payload['currentPrice'] ?? '—'}`;
+      case 'AUCTION_EXTENDED':
+        return `End time extended to ${payload['endsAt'] ?? '—'}`;
       case 'AUCTION_CREATED':
         return 'Auction created';
       default:
@@ -247,6 +438,7 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
       next: (auction) => {
         this.auction.set(auction);
         this.syncLeaderFromAuction(auction);
+        this.patchBidFormMinimum(auction);
         if (auction.status === 'ENDED') {
           this.feedStatus.set('ended');
         }
@@ -270,36 +462,50 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
     }
 
     if (event.type === 'BID_PLACED') {
-      const payload = event.payload as { bidderId?: string; amount?: number; currentPrice?: number };
-      if (payload.bidderId) {
-        this.leaderBidderId.set(payload.bidderId);
+      const payload = event.payload as {
+        bidId?: string;
+        bidderId?: string;
+        amount?: number;
+        placedAt?: string;
+      };
+      const bid = this.bidFromLivePayload(payload);
+      if (bid) {
+        this.upsertBid(bid);
       }
-      const nextPrice = payload.amount ?? payload.currentPrice;
-      if (typeof nextPrice === 'number') {
-        this.auction.set({ ...auction, currentPrice: nextPrice, status: 'LIVE' });
-        this.bidForm.patchValue({ amount: nextPrice + 1 });
-        this.loadBids();
+      const nextPrice = payload.amount;
+      if (typeof nextPrice === 'number' && payload.bidderId) {
+        this.patchAuctionFromBid(nextPrice, payload.bidderId);
       }
     }
 
     if (event.type === 'AUCTION_PRICE_UPDATED') {
       const payload = event.payload as { currentPrice?: number; leadingBidderId?: string };
       if (typeof payload.currentPrice === 'number') {
+        const leadingBidderId = payload.leadingBidderId ?? auction.leadingBidderId;
         const next = {
           ...auction,
           currentPrice: payload.currentPrice,
           status: 'LIVE' as const,
-          leadingBidderId: payload.leadingBidderId ?? auction.leadingBidderId,
+          leadingBidderId,
         };
         this.auction.set(next);
         this.syncLeaderFromAuction(next);
-        this.bidForm.patchValue({ amount: payload.currentPrice + 1 });
-        this.loadBids();
+        this.patchBidFormMinimum(next);
       }
     }
 
     if (event.type === 'AUCTION_STARTED') {
       this.auction.set({ ...auction, status: 'LIVE' });
+    }
+
+    if (event.type === 'AUCTION_EXTENDED') {
+      const payload = event.payload as { endsAt?: string };
+      if (payload.endsAt) {
+        const auction = this.auction();
+        if (auction) {
+          this.auction.set({ ...auction, endsAt: payload.endsAt });
+        }
+      }
     }
 
     if (event.type === 'AUCTION_ENDED') {
@@ -318,9 +524,63 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
       this.auction.set(next);
       this.syncLeaderFromAuction(next);
       this.feedStatus.set('ended');
-      this.loadAuction();
+      this.confirmEnd.set(false);
+      this.loadAuction({ showLoading: false });
       this.loadBids();
     }
+  }
+
+  private bidFromLivePayload(payload: {
+    bidId?: string;
+    bidderId?: string;
+    amount?: number;
+    placedAt?: string;
+  }): Bid | null {
+    if (!payload.bidId || !payload.bidderId || typeof payload.amount !== 'number') {
+      return null;
+    }
+    return {
+      id: payload.bidId,
+      auctionId: this.auctionId,
+      bidderId: payload.bidderId,
+      amount: payload.amount,
+      placedAt: payload.placedAt ?? new Date().toISOString(),
+    };
+  }
+
+  private upsertBid(bid: Bid): void {
+    if (this.bidsPage() !== 0) {
+      return;
+    }
+    this.bids.update((list) => {
+      if (list.some((existing) => existing.id === bid.id)) {
+        return list;
+      }
+      this.bidsTotalElements.update((n) => n + 1);
+      return [bid, ...list].sort(
+        (a, b) => new Date(b.placedAt).getTime() - new Date(a.placedAt).getTime()
+      );
+    });
+  }
+
+  private patchAuctionFromBid(amount: number, leadingBidderId: string): void {
+    const auction = this.auction();
+    if (!auction) {
+      return;
+    }
+    const next = {
+      ...auction,
+      currentPrice: amount,
+      leadingBidderId,
+      status: 'LIVE' as const,
+    };
+    this.auction.set(next);
+    this.syncLeaderFromAuction(next);
+    this.patchBidFormMinimum(next);
+  }
+
+  private patchBidFormMinimum(auction: Auction): void {
+    this.bidForm.patchValue({ amount: minimumNextBid(auction) });
   }
 
   private syncLeaderFromAuction(auction: Auction): void {

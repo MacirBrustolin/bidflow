@@ -26,6 +26,20 @@ spec:
               value: kafka-cluster-kafka-bootstrap.kafka.svc:9092
             - name: KEYCLOAK_ISSUER_URI
               value: http://keycloak:8080/realms/bidflow
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://postgres.bidflow.svc.cluster.local:5432/notification
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: NOTIFICATION_DB_USER
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: NOTIFICATION_DB_PASSWORD
+            - name: SPRING_AUTOCONFIGURE_EXCLUDE
+              value: org.springframework.boot.autoconfigure.mail.MailSenderAutoConfiguration
           readinessProbe:
             httpGet:
               path: /actuator/health

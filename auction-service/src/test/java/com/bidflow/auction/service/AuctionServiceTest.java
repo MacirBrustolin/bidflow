@@ -1,15 +1,14 @@
 package com.bidflow.auction.service;
 
 import com.bidflow.auction.client.BidClient;
-import com.bidflow.auction.domain.Auction;
-import com.bidflow.auction.domain.AuctionStatus;
+import com.bidflow.auction.domain.entity.Auction;
+import com.bidflow.auction.domain.enums.AuctionEventType;
+import com.bidflow.auction.domain.enums.AuctionStatus;
 import com.bidflow.auction.messaging.AuctionEventPublisher;
-import com.bidflow.auction.messaging.AuctionEventType;
 import com.bidflow.auction.repository.AuctionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,10 +20,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class AuctionServiceTest {
@@ -38,7 +34,12 @@ class AuctionServiceTest {
     @Mock
     private BidClient bidClient;
 
-    @InjectMocks
+    @Mock
+    private WatchlistService watchlistService;
+
+    @Mock
+    private OrderService orderService;
+
     private AuctionService auctionService;
 
     private UUID auctionId;
@@ -46,8 +47,17 @@ class AuctionServiceTest {
 
     @BeforeEach
     void setUp() {
+        auctionService = new AuctionService(
+                auctionRepository,
+                eventPublisher,
+                bidClient,
+                watchlistService,
+                orderService,
+                30,
+                30
+        );
         auctionId = UUID.randomUUID();
-        liveAuction = new Auction("Test", "Desc", "seller-1", new BigDecimal("10.00"));
+        liveAuction = new Auction("Test", "Desc", "seller-1", new BigDecimal("10.00"), new BigDecimal("1.00"), null);
         liveAuction.markLive();
     }
 
@@ -59,13 +69,24 @@ class AuctionServiceTest {
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Seller cannot bid");
 
-        verify(auctionRepository, never()).updatePriceIfHigher(any(), any(), any());
+        verify(auctionRepository, never()).updatePriceIfHigher(any(), any(), any(), any());
+    }
+
+    @Test
+    void acceptBid_rejectsBelowMinimumIncrement() {
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(liveAuction));
+
+        assertThatThrownBy(() -> auctionService.acceptBid(auctionId, new BigDecimal("10.50"), "bidder-1"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("at least");
+
+        verify(auctionRepository, never()).updatePriceIfHigher(any(), any(), any(), any());
     }
 
     @Test
     void acceptBid_publishesWhenPriceUpdated() {
         when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(liveAuction));
-        when(auctionRepository.updatePriceIfHigher(auctionId, new BigDecimal("20.00"), "bidder-1")).thenReturn(1);
+        when(auctionRepository.updatePriceIfHigher(auctionId, new BigDecimal("20.00"), "bidder-1", AuctionStatus.LIVE)).thenReturn(1);
 
         var result = auctionService.acceptBid(auctionId, new BigDecimal("20.00"), "bidder-1");
 
@@ -74,9 +95,21 @@ class AuctionServiceTest {
     }
 
     @Test
+    void acceptBid_extendsEndsAtWhenBidInAntiSnipeWindow() {
+        liveAuction.setEndsAt(java.time.Instant.now().plusSeconds(10));
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(liveAuction));
+        when(auctionRepository.updatePriceIfHigher(auctionId, new BigDecimal("20.00"), "bidder-1", AuctionStatus.LIVE)).thenReturn(1);
+
+        auctionService.acceptBid(auctionId, new BigDecimal("20.00"), "bidder-1");
+
+        verify(auctionRepository).save(liveAuction);
+        verify(eventPublisher).publish(liveAuction, AuctionEventType.AUCTION_EXTENDED);
+    }
+
+    @Test
     void applyBidPriceUpdate_ignoresWhenNotLive() {
         liveAuction.markEnded();
-        when(auctionRepository.updatePriceIfHigher(auctionId, new BigDecimal("20.00"), "bidder-1")).thenReturn(0);
+        when(auctionRepository.updatePriceIfHigher(auctionId, new BigDecimal("20.00"), "bidder-1", AuctionStatus.LIVE)).thenReturn(0);
         when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(liveAuction));
 
         auctionService.applyBidPriceUpdate(auctionId, new BigDecimal("20.00"), "bidder-1");
@@ -86,7 +119,7 @@ class AuctionServiceTest {
 
     @Test
     void applyBidPriceUpdate_publishesWhenUpdated() {
-        when(auctionRepository.updatePriceIfHigher(auctionId, new BigDecimal("20.00"), "bidder-1")).thenReturn(1);
+        when(auctionRepository.updatePriceIfHigher(auctionId, new BigDecimal("20.00"), "bidder-1", AuctionStatus.LIVE)).thenReturn(1);
         when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(liveAuction));
 
         auctionService.applyBidPriceUpdate(auctionId, new BigDecimal("20.00"), "bidder-1");

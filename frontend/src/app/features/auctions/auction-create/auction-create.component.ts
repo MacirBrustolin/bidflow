@@ -4,10 +4,11 @@ import { Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '../../../core/auth/auth.service';
 import { AuctionService } from '../../../core/services/auction.service';
+import { PermissionsPanelComponent } from '../../../shared/permissions-panel/permissions-panel.component';
 
 @Component({
   selector: 'app-auction-create',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, PermissionsPanelComponent],
   templateUrl: './auction-create.component.html',
   styleUrl: './auction-create.component.scss',
 })
@@ -24,6 +25,9 @@ export class AuctionCreateComponent {
     title: ['', [Validators.required, Validators.maxLength(120)]],
     description: [''],
     startingPrice: [100, [Validators.required, Validators.min(0.01)]],
+    minBidIncrement: [1, [Validators.required, Validators.min(0.01)]],
+    reservePrice: [''],
+    endsAt: [''],
   });
 
   submit(): void {
@@ -35,12 +39,20 @@ export class AuctionCreateComponent {
     this.submitting.set(true);
     this.error.set(null);
     const value = this.form.getRawValue();
+    const endsAt = value.endsAt ? new Date(value.endsAt).toISOString() : undefined;
+    const reservePrice =
+      value.reservePrice !== '' && value.reservePrice != null
+        ? Number(value.reservePrice)
+        : undefined;
 
     this.auctionService
       .create({
         title: value.title,
         description: value.description || undefined,
         startingPrice: value.startingPrice,
+        minBidIncrement: value.minBidIncrement,
+        reservePrice,
+        endsAt,
       })
       .subscribe({
         next: (auction) => {

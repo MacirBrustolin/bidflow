@@ -1,27 +1,43 @@
 <section class="page">
-  @if (authChecking()) {
-    <p class="state">Checking session…</p>
-  } @else if (!auth.authenticated()) {
-    <div class="card sign-in-card">
-      <p>Sign in to view this auction and place bids.</p>
-      <a routerLink="/login" class="btn btn-primary">Sign in</a>
-    </div>
-  } @else if (loading()) {
+  @if (guestMode()) {
+    <p class="guest-banner">
+      Viewing a completed auction as a guest.
+      <a routerLink="/login">Sign in</a> to participate in live auctions.
+    </p>
+  }
+
+  @if (loading()) {
     <p class="state">Loading auction…</p>
   } @else if (error()) {
     <p class="state error">{{ error() }}</p>
   } @else if (auction(); as item) {
     <div class="hero card">
       <div class="hero-top">
-        <span class="badge" [class]="item.status.toLowerCase()">{{ item.status }}</span>
-        <span class="feed-status" [class]="feedStatus()">
-          <span class="feed-dot" aria-hidden="true"></span>
-          {{ feedStatusLabel() }}
-        </span>
+        <div class="hero-badges">
+          <span class="badge" [class]="item.status.toLowerCase()">{{ item.status }}</span>
+          @if (item.hasReserve) {
+            <span class="badge reserve">Reserve</span>
+          }
+        </div>
+        <div class="hero-actions">
+          @if (!guestMode() && auth.authenticated()) {
+            <button type="button" class="btn btn-ghost" (click)="toggleWatch()">
+              {{ item.watched ? '★ Watching' : '☆ Watch' }}
+            </button>
+          }
+          <span class="feed-status" [class]="feedStatus()">
+            <span class="feed-dot" aria-hidden="true"></span>
+            {{ feedStatusLabel() }}
+          </span>
+        </div>
       </div>
 
       <h1>{{ item.title }}</h1>
       <p class="description">{{ item.description || 'No description provided.' }}</p>
+
+      @if (item.status === 'LIVE' && timeUntilEndLabel(); as countdown) {
+        <p class="countdown">{{ countdown }} @if (item.endsAt) { (ends {{ item.endsAt | date: 'medium' }}) }</p>
+      }
 
       @if (item.status === 'ENDED') {
         <div class="ended-banner">
@@ -29,7 +45,16 @@
           @if (item.endedAt) {
             <span>Ended {{ item.endedAt | date: 'medium' }}</span>
           }
+          @if (reserveLabel(); as reserveText) {
+            <span>{{ reserveText }}</span>
+          }
         </div>
+      } @else if (reserveLabel(); as reserveText) {
+        <p class="reserve-banner">{{ reserveText }}</p>
+      }
+
+      @if (isOutbid()) {
+        <p class="banner warning">You have been outbid — place a higher bid to take the lead.</p>
       }
 
       <div class="price-row">
@@ -41,8 +66,8 @@
         <div class="leader-card" [class.empty]="!displayLeaderId()">
           <span>{{ item.status === 'ENDED' ? 'Winner' : 'Leading bidder' }}</span>
           <strong>{{ leaderLabel(displayLeaderId()) }}</strong>
-          @if (leadingBid(); as lead) {
-            <small>High bid ${{ lead.amount | number: '1.2-2' }}</small>
+          @if (displayLeaderId()) {
+            <small>High bid ${{ item.currentPrice | number: '1.2-2' }}</small>
           } @else {
             <small>No bids yet</small>
           }
@@ -50,26 +75,36 @@
       </div>
 
       <dl class="meta">
-        <div>
+        <div class="meta-cell">
           <dt>Starting price</dt>
           <dd>${{ item.startingPrice | number: '1.2-2' }}</dd>
         </div>
-        <div>
+        <div class="meta-cell">
+          <dt>Min increment</dt>
+          <dd>${{ item.minBidIncrement | number: '1.2-2' }}</dd>
+        </div>
+        <div class="meta-cell">
           <dt>Seller</dt>
           <dd>{{ shortId(item.sellerId) }}</dd>
         </div>
-        <div>
+        <div class="meta-cell">
           <dt>Created</dt>
           <dd>{{ item.createdAt | date: 'medium' }}</dd>
         </div>
         @if (item.startedAt) {
-          <div>
+          <div class="meta-cell">
             <dt>Started</dt>
             <dd>{{ item.startedAt | date: 'medium' }}</dd>
           </div>
         }
+        @if (item.endsAt) {
+          <div class="meta-cell">
+            <dt>Scheduled end</dt>
+            <dd>{{ item.endsAt | date: 'medium' }}</dd>
+          </div>
+        }
         @if (item.endedAt) {
-          <div>
+          <div class="meta-cell">
             <dt>Ended</dt>
             <dd>{{ item.endedAt | date: 'medium' }}</dd>
           </div>
@@ -83,29 +118,56 @@
 
     <div class="columns">
       <div class="column main-column">
-        @if (auth.hasRealmRole('SELLER', 'ADMIN')) {
+        @if (!guestMode() && canManage(item)) {
           <div class="card panel">
             <h2>Seller controls</h2>
             <div class="actions">
+              @if (item.status === 'DRAFT') {
+                <a [routerLink]="['/auctions', item.id, 'edit']" class="btn btn-secondary">Edit draft</a>
+              }
               <button type="button" class="btn btn-secondary" (click)="startAuction()" [disabled]="item.status !== 'DRAFT'">
                 Start live session
               </button>
-              <button type="button" class="btn btn-ghost" (click)="endAuction()" [disabled]="item.status !== 'LIVE'">
-                End auction
-              </button>
+              @if (confirmEnd()) {
+                <div class="confirm-end">
+                  <p>End this auction now? Winner: {{ leaderLabel(displayLeaderId()) }} at ${{ item.currentPrice | number: '1.2-2' }}.</p>
+                  <button type="button" class="btn btn-primary" (click)="requestEndAuction()">Confirm end</button>
+                  <button type="button" class="btn btn-ghost" (click)="cancelEndConfirm()">Cancel</button>
+                </div>
+              } @else {
+                <button type="button" class="btn btn-ghost" (click)="requestEndAuction()" [disabled]="item.status !== 'LIVE'">
+                  End auction
+                </button>
+              }
             </div>
           </div>
         }
 
-        @if (auth.hasRealmRole('BIDDER', 'ADMIN')) {
+        @if (!guestMode() && isOwnAuction()) {
+          <div class="card panel seller-notice">
+            <h2>Your listing</h2>
+            <p class="hint">
+              You created this auction. Bidding is only available to other accounts with the Bidder role.
+              Use seller controls to start or end the session and monitor bids below.
+            </p>
+          </div>
+        } @else if (!guestMode() && auth.hasRealmRole('BIDDER', 'ADMIN')) {
           <div class="card panel">
             <h2>Place a bid</h2>
-            @if (item.status === 'LIVE') {
+            @if (canBid()) {
               <form [formGroup]="bidForm" (ngSubmit)="placeBid()" class="bid-form">
                 <label>
                   Your bid (USD)
-                  <input formControlName="amount" type="number" min="0.01" step="0.01" />
+                  <input formControlName="amount" type="number" [min]="minimumBidAmount()" step="0.01" />
                 </label>
+                <label>
+                  Maximum bid — proxy (optional)
+                  <input formControlName="maxAmount" type="number" [min]="minimumBidAmount()" step="0.01" placeholder="Auto-bid up to this amount" />
+                </label>
+                @if (myProxyMax(); as max) {
+                  <p class="hint">Your active proxy max: ${{ max | number: '1.2-2' }}</p>
+                }
+                <p class="hint">Minimum bid: ${{ minimumBidAmount() | number: '1.2-2' }}. Proxy bidding raises your bid automatically up to your max.</p>
                 <button type="submit" class="btn btn-primary" [disabled]="placingBid()">
                   {{ placingBid() ? 'Submitting…' : 'Place bid' }}
                 </button>
@@ -120,10 +182,10 @@
 
         <div class="card panel">
           <div class="panel-head">
-            <h2>Bid history</h2>
-            <span class="bid-count">{{ bids().length }} {{ bids().length === 1 ? 'bid' : 'bids' }}</span>
+            <h2>{{ isOwnAuction() ? 'Bids on your auction' : 'Bid history' }}</h2>
+            <span class="bid-count">{{ bidsTotalElements() }} {{ bidsTotalElements() === 1 ? 'bid' : 'bids' }}</span>
           </div>
-          @if (bids().length === 0) {
+          @if (bidsTotalElements() === 0) {
             <p class="state">No bids yet.</p>
           } @else {
             <ul class="bid-list">
@@ -136,16 +198,26 @@
                     }
                   </div>
                   <div class="bid-meta">
-                    <span class="bidder">{{ bid.bidderId === currentUserId ? 'You' : shortId(bid.bidderId) }}</span>
+                    <span class="bidder">
+                      {{ bid.bidderId === currentUserId ? 'You' : (bid.bidderUsername || shortId(bid.bidderId)) }}
+                      @if (bid.autoGenerated) { <em class="auto-tag">auto</em> }
+                    </span>
                     <time>{{ bid.placedAt | date: 'medium' }}</time>
                   </div>
                 </li>
               }
             </ul>
+            <app-pagination
+              [page]="bidsPage()"
+              [totalPages]="bidsTotalPages()"
+              [totalElements]="bids().length"
+              (pageChange)="goToBidsPage($event)"
+            />
           }
         </div>
       </div>
 
+      @if (!guestMode()) {
       <div class="column side-column">
         <div class="card panel feed">
           <h2>Activity</h2>
@@ -154,7 +226,7 @@
             <p class="state">Waiting for bids and auction updates…</p>
           } @else {
             <ul class="event-list">
-              @for (event of events(); track $index) {
+              @for (event of pagedEvents(); track eventTrackId(event)) {
                 <li>
                   <div class="event-head">
                     <span class="event-type">{{ event.type }}</span>
@@ -164,9 +236,16 @@
                 </li>
               }
             </ul>
+            <app-pagination
+              [page]="eventsPage()"
+              [totalPages]="eventsTotalPages()"
+              [totalElements]="events().length"
+              (pageChange)="goToEventsPage($event)"
+            />
           }
         </div>
       </div>
+      }
     </div>
   }
 </section>
