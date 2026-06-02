@@ -8,7 +8,7 @@ metadata:
 spec:
   topicName: bidflow.bid.events
   partitions: 3
-  replicas: 1
+  replicas: 3
 ---
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaTopic
@@ -20,7 +20,7 @@ metadata:
 spec:
   topicName: bidflow.auction.events
   partitions: 3
-  replicas: 1
+  replicas: 3
 ---
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaTopic
@@ -32,4 +32,4 @@ metadata:
 spec:
   topicName: bidflow.payment.events
   partitions: 3
-  replicas: 1
+  replicas: 3

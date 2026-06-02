@@ -119,4 +119,4 @@ kubectl apply -f "$k8s_dir/frontend/service.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/frontend/ingress.yaml" -n bidflow
 kubectl wait --for=condition=available --timeout=120s deployment/frontend -n bidflow
 
-echo "Deployment finished. App: http://app.local Conduktor Console: http://conduktor-console.local Keycloak: http://keycloak.local Headlamp: http://k8s.local"
+echo "Deployment finished. App: http://app.local Conduktor Console: http://conduktor.local Keycloak: http://keycloak.local Headlamp: http://k8s.local"
