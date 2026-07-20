@@ -4,14 +4,17 @@ import com.bidflow.auction.domain.entity.OutboxMessage;
 import com.bidflow.auction.domain.events.AuctionEvent;
 import com.bidflow.auction.repository.OutboxRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @Component
 public class OutboxRelay {
@@ -21,15 +24,21 @@ public class OutboxRelay {
     private final OutboxRepository outboxRepository;
     private final KafkaTemplate<String, AuctionEvent> kafkaTemplate;
     private final ObjectMapper objectMapper;
+    private final MeterRegistry meterRegistry;
+    private final long sendTimeoutMs;
 
     public OutboxRelay(
             OutboxRepository outboxRepository,
             KafkaTemplate<String, AuctionEvent> kafkaTemplate,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            MeterRegistry meterRegistry,
+            @Value("${bidflow.outbox.send-timeout-ms:10000}") long sendTimeoutMs
     ) {
         this.outboxRepository = outboxRepository;
         this.kafkaTemplate = kafkaTemplate;
         this.objectMapper = objectMapper;
+        this.meterRegistry = meterRegistry;
+        this.sendTimeoutMs = sendTimeoutMs;
     }
 
     @Scheduled(fixedDelayString = "${bidflow.outbox.poll-interval-ms:2000}")
@@ -44,9 +53,12 @@ public class OutboxRelay {
                     continue;
                 }
                 final AuctionEvent event = objectMapper.readValue(message.getPayload(), AuctionEvent.class);
-                kafkaTemplate.send(message.getTopic(), message.getMessageKey(), event);
+                kafkaTemplate.send(message.getTopic(), message.getMessageKey(), event)
+                        .get(sendTimeoutMs, TimeUnit.MILLISECONDS);
                 message.markPublished();
+                meterRegistry.counter("bidflow.outbox.publish", "result", "success").increment();
             } catch (Exception ex) {
+                meterRegistry.counter("bidflow.outbox.publish", "result", "failure").increment();
                 log.error("Failed to publish outbox message {}", message.getId(), ex);
             }
         }

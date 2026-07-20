@@ -26,7 +26,8 @@ public class ApplicationConfig {
             PaymentGatewayPort paymentGateway,
             PaymentEventPublisherPort eventPublisher
     ) {
-        return new ProcessPaymentService(paymentRepository, paymentGateway, eventPublisher);
+        var delegate = new ProcessPaymentService(paymentRepository, paymentGateway, eventPublisher);
+        return new TransactionalProcessPaymentUseCase(delegate);
     }
 
     @Bean

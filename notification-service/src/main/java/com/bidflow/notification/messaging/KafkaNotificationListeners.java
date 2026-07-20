@@ -2,49 +2,62 @@ package com.bidflow.notification.messaging;
 
 import com.bidflow.notification.service.NotificationDispatchService;
 import com.bidflow.notification.websocket.AuctionNotificationBroadcaster;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 @Component
 public class KafkaNotificationListeners {
 
+    static final String BID_CONSUMER_GROUP = "notification-service-bids";
+    static final String AUCTION_CONSUMER_GROUP = "notification-service-auctions";
+
     private final AuctionNotificationBroadcaster broadcaster;
     private final NotificationDispatchService dispatchService;
+    private final KafkaConsumerIdempotency idempotency;
 
     public KafkaNotificationListeners(
             AuctionNotificationBroadcaster broadcaster,
-            NotificationDispatchService dispatchService
+            NotificationDispatchService dispatchService,
+            KafkaConsumerIdempotency idempotency
     ) {
         this.broadcaster = broadcaster;
         this.dispatchService = dispatchService;
+        this.idempotency = idempotency;
     }
 
     @KafkaListener(
             topics = "${bidflow.kafka.topics.bid-events}",
-            groupId = "notification-service-bids",
+            groupId = BID_CONSUMER_GROUP,
             containerFactory = "bidKafkaListenerContainerFactory"
     )
-    public void onBidPlaced(BidPlacedEvent event) {
-        broadcaster.broadcast(event.auctionId(), "BID_PLACED", event);
-        dispatchService.onBidPlaced(event);
+    public void onBidPlaced(ConsumerRecord<String, BidPlacedEvent> record) {
+        idempotency.processOnce(BID_CONSUMER_GROUP, record, () -> {
+            var event = record.value();
+            broadcaster.broadcast(event.auctionId(), "BID_PLACED", event);
+            dispatchService.onBidPlaced(event);
+        });
     }
 
     @KafkaListener(
             topics = "${bidflow.kafka.topics.auction-events}",
-            groupId = "notification-service-auctions",
+            groupId = AUCTION_CONSUMER_GROUP,
             containerFactory = "auctionKafkaListenerContainerFactory"
     )
-    public void onAuctionEvent(AuctionEvent event) {
-        var type = switch (event.eventType()) {
-            case "AUCTION_STARTED" -> "AUCTION_STARTED";
-            case "AUCTION_ENDED" -> "AUCTION_ENDED";
-            case "AUCTION_PRICE_UPDATED" -> "AUCTION_PRICE_UPDATED";
-            case "AUCTION_CREATED" -> "AUCTION_CREATED";
-            case "AUCTION_ENDING_SOON" -> "AUCTION_ENDING_SOON";
-            case "ORDER_CREATED" -> "ORDER_CREATED";
-            default -> event.eventType();
-        };
-        broadcaster.broadcast(event.auctionId(), type, event);
-        dispatchService.onAuctionEvent(event);
+    public void onAuctionEvent(ConsumerRecord<String, AuctionEvent> record) {
+        idempotency.processOnce(AUCTION_CONSUMER_GROUP, record, () -> {
+            var event = record.value();
+            var type = switch (event.eventType()) {
+                case "AUCTION_STARTED" -> "AUCTION_STARTED";
+                case "AUCTION_ENDED" -> "AUCTION_ENDED";
+                case "AUCTION_PRICE_UPDATED" -> "AUCTION_PRICE_UPDATED";
+                case "AUCTION_CREATED" -> "AUCTION_CREATED";
+                case "AUCTION_ENDING_SOON" -> "AUCTION_ENDING_SOON";
+                case "ORDER_CREATED" -> "ORDER_CREATED";
+                default -> event.eventType();
+            };
+            broadcaster.broadcast(event.auctionId(), type, event);
+            dispatchService.onAuctionEvent(event);
+        });
     }
 }

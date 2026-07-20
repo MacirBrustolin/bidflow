@@ -28,7 +28,11 @@ spring:
       group-id: payment-service
       auto-offset-reset: earliest
     producer:
+      acks: all
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
 
   security:
     oauth2:
@@ -42,6 +46,14 @@ bidflow:
     topics:
       auction-events: bidflow.auction.events
       payment-events: bidflow.payment.events
+    listener:
+      retry-interval-ms: 1000
+      max-retries: 5
+    dlt:
+      suffix: .DLT
+  outbox:
+    poll-interval-ms: 2000
+    send-timeout-ms: 10000
   payment:
     stub:
       simulate-failures: false

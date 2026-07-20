@@ -10,6 +10,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.listener.ContainerProperties;
+import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
 
 import java.util.HashMap;
@@ -29,16 +31,18 @@ public class KafkaConsumerConfig {
 
     @Bean
     ConcurrentKafkaListenerContainerFactory<String, BidPlacedEvent> bidKafkaListenerContainerFactory(
-            ConsumerFactory<String, BidPlacedEvent> bidConsumerFactory
+            ConsumerFactory<String, BidPlacedEvent> bidConsumerFactory,
+            DefaultErrorHandler kafkaListenerErrorHandler
     ) {
-        return listenerFactory(bidConsumerFactory);
+        return listenerFactory(bidConsumerFactory, kafkaListenerErrorHandler);
     }
 
     @Bean
     ConcurrentKafkaListenerContainerFactory<String, AuctionEvent> auctionKafkaListenerContainerFactory(
-            ConsumerFactory<String, AuctionEvent> auctionConsumerFactory
+            ConsumerFactory<String, AuctionEvent> auctionConsumerFactory,
+            DefaultErrorHandler kafkaListenerErrorHandler
     ) {
-        return listenerFactory(auctionConsumerFactory);
+        return listenerFactory(auctionConsumerFactory, kafkaListenerErrorHandler);
     }
 
     private static <T> ConsumerFactory<String, T> consumerFactory(KafkaProperties kafkaProperties, Class<T> type) {
@@ -54,10 +58,13 @@ public class KafkaConsumerConfig {
     }
 
     private static <T> ConcurrentKafkaListenerContainerFactory<String, T> listenerFactory(
-            ConsumerFactory<String, T> consumerFactory
+            ConsumerFactory<String, T> consumerFactory,
+            DefaultErrorHandler kafkaListenerErrorHandler
     ) {
         var factory = new ConcurrentKafkaListenerContainerFactory<String, T>();
         factory.setConsumerFactory(consumerFactory);
+        factory.setCommonErrorHandler(kafkaListenerErrorHandler);
+        factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
         return factory;
     }
 }

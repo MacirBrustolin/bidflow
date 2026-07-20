@@ -25,9 +25,12 @@ spring:
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP:kafka-cluster-kafka-bootstrap.kafka.svc:9092}
     producer:
+      acks: all
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
       properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
         spring.json.add.type.headers: false
 
   security:
@@ -48,10 +51,16 @@ bidflow:
       auction-events: bidflow.auction.events
       bid-events: bidflow.bid.events
       payment-events: bidflow.payment.events
+    listener:
+      retry-interval-ms: 1000
+      max-retries: 5
+    dlt:
+      suffix: .DLT
   bid-service:
     base-url: ${BID_SERVICE_URL:http://bid-service:8080}
   outbox:
     poll-interval-ms: 2000
+    send-timeout-ms: 10000
 
 management:
   endpoints:

@@ -61,3 +61,6 @@ See [BIDFLOW.md](BIDFLOW.md) for ports and test users.
 - kubectl get pods -n bidflow
 - kubectl get svc -n bidflow
 - kubectl create token headlamp-admin -n kube-system
+
+- sudo lsof -i :80
+- sudo systemctl stop apache2

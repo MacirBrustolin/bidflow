@@ -12,6 +12,7 @@ import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.listener.ContainerProperties;
+import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
 
 import java.util.HashMap;
@@ -44,22 +45,29 @@ public class KafkaConsumerConfig {
 
     @Bean
     ConcurrentKafkaListenerContainerFactory<String, PaymentEvent> paymentEventKafkaListenerContainerFactory(
-            ConsumerFactory<String, PaymentEvent> paymentEventConsumerFactory
+            ConsumerFactory<String, PaymentEvent> paymentEventConsumerFactory,
+            DefaultErrorHandler kafkaListenerErrorHandler
     ) {
         final ConcurrentKafkaListenerContainerFactory<String, PaymentEvent> factory =
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(paymentEventConsumerFactory);
         factory.setRecordInterceptor(KafkaCorrelation.consumerInterceptor());
+        factory.setCommonErrorHandler(kafkaListenerErrorHandler);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
         return factory;
     }
 
     @Bean
-    ConcurrentKafkaListenerContainerFactory<String, BidPlacedEvent> bidEventKafkaListenerContainerFactory(ConsumerFactory<String, BidPlacedEvent> bidEventConsumerFactory) {
-        final ConcurrentKafkaListenerContainerFactory<String, BidPlacedEvent> factory = new ConcurrentKafkaListenerContainerFactory<>();
+    ConcurrentKafkaListenerContainerFactory<String, BidPlacedEvent> bidEventKafkaListenerContainerFactory(
+            ConsumerFactory<String, BidPlacedEvent> bidEventConsumerFactory,
+            DefaultErrorHandler kafkaListenerErrorHandler
+    ) {
+        final ConcurrentKafkaListenerContainerFactory<String, BidPlacedEvent> factory =
+                new ConcurrentKafkaListenerContainerFactory<>();
 
         factory.setConsumerFactory(bidEventConsumerFactory);
         factory.setRecordInterceptor(KafkaCorrelation.consumerInterceptor());
+        factory.setCommonErrorHandler(kafkaListenerErrorHandler);
 
         factory.getContainerProperties().setShutdownTimeout(30_000);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);

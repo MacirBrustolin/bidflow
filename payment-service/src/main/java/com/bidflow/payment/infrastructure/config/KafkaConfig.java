@@ -13,6 +13,8 @@ import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
+import org.springframework.kafka.listener.ContainerProperties;
+import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
 import org.springframework.kafka.support.serializer.JsonSerializer;
 
@@ -36,10 +38,13 @@ public class KafkaConfig {
 
     @Bean
     ConcurrentKafkaListenerContainerFactory<String, AuctionOrderCreatedEvent> auctionEventKafkaListenerContainerFactory(
-            ConsumerFactory<String, AuctionOrderCreatedEvent> auctionEventConsumerFactory
+            ConsumerFactory<String, AuctionOrderCreatedEvent> auctionEventConsumerFactory,
+            DefaultErrorHandler kafkaListenerErrorHandler
     ) {
         var factory = new ConcurrentKafkaListenerContainerFactory<String, AuctionOrderCreatedEvent>();
         factory.setConsumerFactory(auctionEventConsumerFactory);
+        factory.setCommonErrorHandler(kafkaListenerErrorHandler);
+        factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
         return factory;
     }
 

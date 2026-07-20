@@ -2,6 +2,7 @@ package com.bidflow.notification.messaging;
 
 import com.bidflow.notification.service.NotificationDispatchService;
 import com.bidflow.notification.websocket.AuctionNotificationBroadcaster;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,6 +14,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
@@ -24,11 +26,18 @@ class KafkaNotificationListenersTest {
     @Mock
     private NotificationDispatchService dispatchService;
 
+    @Mock
+    private KafkaConsumerIdempotency idempotency;
+
     private KafkaNotificationListeners listeners;
 
     @BeforeEach
     void setUp() {
-        listeners = new KafkaNotificationListeners(broadcaster, dispatchService);
+        doAnswer(invocation -> {
+            invocation.getArgument(2, Runnable.class).run();
+            return null;
+        }).when(idempotency).processOnce(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        listeners = new KafkaNotificationListeners(broadcaster, dispatchService, idempotency);
     }
 
     @Test
@@ -48,7 +57,7 @@ class KafkaNotificationListenersTest {
                 false
         );
 
-        listeners.onBidPlaced(event);
+        listeners.onBidPlaced(new ConsumerRecord<>("bidflow.bid.events", 0, 0L, auctionId.toString(), event));
 
         verify(broadcaster).broadcast(auctionId, "BID_PLACED", event);
         verify(dispatchService).onBidPlaced(event);
@@ -75,7 +84,7 @@ class KafkaNotificationListenersTest {
                 null
         );
 
-        listeners.onAuctionEvent(event);
+        listeners.onAuctionEvent(new ConsumerRecord<>("bidflow.auction.events", 0, 0L, auctionId.toString(), event));
 
         verify(broadcaster).broadcast(eq(auctionId), eq("AUCTION_STARTED"), eq(event));
         verify(dispatchService).onAuctionEvent(event);

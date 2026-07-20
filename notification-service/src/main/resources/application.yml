@@ -23,6 +23,11 @@ spring:
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP:kafka-cluster-kafka-bootstrap.kafka.svc:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
 
   mail:
     host: ${SPRING_MAIL_HOST:localhost}
@@ -43,6 +48,11 @@ bidflow:
     topics:
       bid-events: bidflow.bid.events
       auction-events: bidflow.auction.events
+    listener:
+      retry-interval-ms: 1000
+      max-retries: 5
+    dlt:
+      suffix: .DLT
   notification:
     mail:
       enabled: ${BIDFLOW_MAIL_ENABLED:true}
