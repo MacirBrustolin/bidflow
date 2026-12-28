@@ -1,0 +1,16 @@
+# O que o BidFlow acrescenta ao Prometheus e ao Grafana, depois que o Helm instala os dois.
+resources:
+  - servicemonitor-bidflow.yaml
+  - podmonitor-kafka.yaml
+  - alertas-bidflow.yaml
+
+configMapGenerator:
+  - name: dashboard-bidflow
+    namespace: monitoring
+    files:
+      - dashboards/bidflow.json
+    options:
+      disableNameSuffixHash: true
+      # O Grafana carrega sozinho todo ConfigMap com esta etiqueta
+      labels:
+        grafana_dashboard: "1"

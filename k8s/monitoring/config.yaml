@@ -36,9 +36,10 @@ prometheus:
     ruleSelectorNilUsesHelmValues: false
     serviceMonitorSelectorNilUsesHelmValues: false
     probeSelectorNilUsesHelmValues: false
-  service:
-    nodePort: 30000
-    type: NodePort
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts: [prometheus.local]
 grafana:
   enabled: true
   adminPassword: prom-operator
@@ -46,15 +47,9 @@ grafana:
   sidecar:
       dashboards:
         enabled: true
-  service:
-    nodePort: 31000
-    type: NodePort
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts: [grafana.local]
 alertmanager:
   enabled: true
-  service:
-    nodePort: 32000
-    type: NodePort
-prometheus-node-exporter:
-  service:
-    nodePort: 32001
-    type: NodePort
