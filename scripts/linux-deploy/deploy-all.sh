@@ -62,6 +62,11 @@ kubectl apply -f "$k8s_dir/postgres/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/postgres/service.yaml" -n bidflow
 kubectl wait --for=condition=available --timeout=300s deployment/postgres -n bidflow
 
+# Deploy Redis
+echo "Deploying Redis..."
+kubectl apply -f "$k8s_dir/redis" -n bidflow
+kubectl rollout status deployment/redis -n bidflow --timeout=180s
+
 # Deploy Keycloak
 echo "Deploying Keycloak..."
 kubectl apply -f "$k8s_dir/keycloak/secret.yaml" -n bidflow

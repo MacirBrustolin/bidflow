@@ -1,0 +1,41 @@
+# Contadores temporários, como o limite de lances. Se o pod reiniciar, eles recomeçam do zero, e por isso não há disco.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: bidflow
+spec:
+  replicas: 1
+  # Dois Redis ao mesmo tempo teriam contagens diferentes, cada um com uma parte dos lances.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:8.2-alpine
+          # Sem gravar em disco, e com um teto de memória abaixo do limite do contêiner
+          args: ["--save", "", "--appendonly", "no", "--maxmemory", "64mb"]
+          ports:
+            - containerPort: 6379
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 10
+            periodSeconds: 10
