@@ -1,0 +1,11 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://keycloak.local/realms/bidflow
+          jwk-set-uri: http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs
+
+bidflow:
+  bid-service:
+    base-url: http://bid-service:8080
