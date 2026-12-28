@@ -64,6 +64,20 @@ Há uma armadilha aqui. O Spring inclui o Redis em `/actuator/health` sozinho, e
 queda do Redis faria o Kubernetes reiniciar **todos** os pods do `bid-service`, sem resolver nada. Por isso, o Redis ficou de fora da
 verificação. A *liveness* deve responder só a uma pergunta: reiniciar este pod ajudaria?
 
+## A variável que ninguém definiu
+
+Na primeira tentativa, tudo passou no Docker Compose, e no Kind o `bid-service` não iniciou:
+
+```text
+Property: spring.data.redis.port
+Value: "${REDIS_PORT:6379}"
+Reason: failed to convert ... "tcp://10.96.3.186:6379"
+```
+
+Ninguém criou `REDIS_PORT`. Foi o Kubernetes: para cada Service do namespace, ele coloca variáveis como `REDIS_SERVICE_HOST` e
+`REDIS_PORT` nos pods criados depois. É um jeito antigo de achar serviços, de antes do DNS do cluster. Evite nomes no formato
+`NOME-DO-SERVICE_PORT` nas suas configurações, ou desligue isso no pod com `enableServiceLinks: false`.
+
 ## O que isso custa
 
 - **Mais uma chamada de rede por lance.** Ela costuma levar menos de um milissegundo. Com o Redis fora do ar, cada lance espera até
@@ -97,5 +111,7 @@ kubectl apply -f k8s/redis -n bidflow
    reiniciam? Ligue de novo com `--replicas=1`.
 4. Rode `kubectl scale deployment/bid-service -n bidflow --replicas=3`. O que mudou no limite? E o que acontece com esse número no
    próximo `redeploy.sh`?
-5. Duas réplicas também publicam eventos da outbox e recuperam lances pendentes. Por que isso não gera eventos repetidos? As respostas
+5. Rode `kubectl exec -n bidflow deployment/bid-service -- env | grep REDIS`. Quais variáveis vieram do `deployment.yaml` e quais o
+   Kubernetes criou?
+6. Duas réplicas também publicam eventos da outbox e recuperam lances pendentes. Por que isso não gera eventos repetidos? As respostas
    estão nos textos [2.3](02-3-ordem-dos-eventos.md) e [4.2](04-2-saga-do-lance.md).
