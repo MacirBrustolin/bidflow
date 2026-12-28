@@ -3,6 +3,7 @@ package com.bidflow.payment.infrastructure.persistence;
 import com.bidflow.payment.application.port.out.PaymentRepositoryPort;
 import com.bidflow.payment.domain.model.Payment;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -30,6 +31,12 @@ public class PaymentRepositoryAdapter implements PaymentRepositoryPort {
     @Transactional(readOnly = true)
     public Optional<Payment> findById(UUID id) {
         return jpaRepository.findById(id).map(PaymentPersistenceMapper::toDomain);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Payment> findByIdForUpdate(UUID id) {
+        return jpaRepository.findByIdForUpdate(id).map(PaymentPersistenceMapper::toDomain);
     }
 
     @Override

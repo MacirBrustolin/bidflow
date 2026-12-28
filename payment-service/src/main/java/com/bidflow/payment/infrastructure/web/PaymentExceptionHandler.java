@@ -1,6 +1,7 @@
 package com.bidflow.payment.infrastructure.web;
 
 import com.bidflow.payment.domain.exception.PaymentAccessDeniedException;
+import com.bidflow.payment.domain.exception.PaymentDeclinedException;
 import com.bidflow.payment.domain.exception.PaymentNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -18,6 +19,11 @@ public class PaymentExceptionHandler {
     @ExceptionHandler(PaymentAccessDeniedException.class)
     ProblemDetail handleForbidden(PaymentAccessDeniedException ex) {
         return problem(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
+
+    @ExceptionHandler(PaymentDeclinedException.class)
+    ProblemDetail handleDeclined(PaymentDeclinedException ex) {
+        return problem(HttpStatus.PAYMENT_REQUIRED, ex.getMessage());
     }
 
     @ExceptionHandler(IllegalStateException.class)

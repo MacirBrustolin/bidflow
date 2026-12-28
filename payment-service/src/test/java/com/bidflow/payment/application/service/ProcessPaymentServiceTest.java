@@ -4,7 +4,9 @@ import com.bidflow.payment.application.dto.ProcessPaymentCommand;
 import com.bidflow.payment.application.port.out.PaymentEventPublisherPort;
 import com.bidflow.payment.application.port.out.PaymentGatewayPort;
 import com.bidflow.payment.application.port.out.PaymentRepositoryPort;
+import com.bidflow.payment.application.port.out.TransactionPort;
 import com.bidflow.payment.domain.exception.PaymentAccessDeniedException;
+import com.bidflow.payment.domain.exception.PaymentDeclinedException;
 import com.bidflow.payment.domain.exception.PaymentNotFoundException;
 import com.bidflow.payment.domain.model.Money;
 import com.bidflow.payment.domain.model.Payment;
@@ -19,6 +21,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -45,7 +48,12 @@ class ProcessPaymentServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ProcessPaymentService(paymentRepository, paymentGateway, eventPublisher);
+        service = new ProcessPaymentService(paymentRepository, paymentGateway, eventPublisher, new TransactionPort() {
+            @Override
+            public <T> T inTransaction(Supplier<T> work) {
+                return work.get();
+            }
+        });
         payment = Payment.createForOrder(
                 paymentId,
                 orderId,
@@ -59,7 +67,7 @@ class ProcessPaymentServiceTest {
 
     @Test
     void processesPaymentForBuyer() {
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(payment));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(payment));
         when(paymentGateway.charge(any())).thenReturn(PaymentGatewayPort.GatewayChargeResult.success("ref-1"));
         when(paymentRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -71,7 +79,7 @@ class ProcessPaymentServiceTest {
 
     @Test
     void rejectsNonBuyer() {
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(payment));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(payment));
 
         assertThatThrownBy(() -> service.process(new ProcessPaymentCommand(paymentId, "other", false)))
                 .isInstanceOf(PaymentAccessDeniedException.class);
@@ -80,9 +88,9 @@ class ProcessPaymentServiceTest {
 
     @Test
     void returnsExistingWhenAlreadySucceeded() {
-        payment.beginProcessing();
+        payment.beginProcessing(Instant.now());
         payment.markSucceeded("ref", Instant.now());
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(payment));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(payment));
 
         var result = service.process(new ProcessPaymentCommand(paymentId, "buyer-1", false));
 
@@ -92,12 +100,12 @@ class ProcessPaymentServiceTest {
 
     @Test
     void publishesFailureWhenGatewayDeclines() {
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(payment));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(payment));
         when(paymentGateway.charge(any())).thenReturn(PaymentGatewayPort.GatewayChargeResult.failure("declined"));
         when(paymentRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         assertThatThrownBy(() -> service.process(new ProcessPaymentCommand(paymentId, "buyer-1", false)))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(PaymentDeclinedException.class)
                 .hasMessageContaining("declined");
 
         verify(eventPublisher).publishFailed(any(), org.mockito.ArgumentMatchers.eq("declined"));
@@ -105,7 +113,7 @@ class ProcessPaymentServiceTest {
 
     @Test
     void throwsWhenPaymentMissing() {
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.empty());
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.process(new ProcessPaymentCommand(paymentId, "buyer-1", false)))
                 .isInstanceOf(PaymentNotFoundException.class);

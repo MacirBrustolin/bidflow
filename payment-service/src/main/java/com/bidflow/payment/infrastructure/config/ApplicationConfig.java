@@ -6,6 +6,7 @@ import com.bidflow.payment.application.port.in.QueryPaymentUseCase;
 import com.bidflow.payment.application.port.out.PaymentEventPublisherPort;
 import com.bidflow.payment.application.port.out.PaymentGatewayPort;
 import com.bidflow.payment.application.port.out.PaymentRepositoryPort;
+import com.bidflow.payment.application.port.out.TransactionPort;
 import com.bidflow.payment.application.service.CreatePaymentFromOrderService;
 import com.bidflow.payment.application.service.ProcessPaymentService;
 import com.bidflow.payment.application.service.QueryPaymentService;
@@ -24,10 +25,10 @@ public class ApplicationConfig {
     ProcessPaymentUseCase processPaymentUseCase(
             PaymentRepositoryPort paymentRepository,
             PaymentGatewayPort paymentGateway,
-            PaymentEventPublisherPort eventPublisher
+            PaymentEventPublisherPort eventPublisher,
+            TransactionPort transaction
     ) {
-        var delegate = new ProcessPaymentService(paymentRepository, paymentGateway, eventPublisher);
-        return new TransactionalProcessPaymentUseCase(delegate);
+        return new ProcessPaymentService(paymentRepository, paymentGateway, eventPublisher, transaction);
     }
 
     @Bean

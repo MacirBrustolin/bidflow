@@ -12,6 +12,11 @@ public interface PaymentRepositoryPort {
 
     Optional<Payment> findById(UUID id);
 
+    /**
+     * Ninguém mais altera o pagamento até o fim da transação atual.
+     */
+    Optional<Payment> findByIdForUpdate(UUID id);
+
     Optional<Payment> findByOrderId(UUID orderId);
 
     List<Payment> findByBuyerIdOrderByCreatedAtDesc(String buyerId);

@@ -5,6 +5,9 @@ import com.bidflow.payment.domain.model.Payment;
 
 public interface PaymentGatewayPort {
 
+    /**
+     * Quem implementa deve enviar {@link Payment#chargeKey()} ao gateway, para que repetir a chamada não cobre de novo.
+     */
     GatewayChargeResult charge(Payment payment);
 
     record GatewayChargeResult(boolean successful, String reference, String failureReason) {
