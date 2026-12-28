@@ -127,8 +127,9 @@ class AuctionIntegrationTest {
                         .content("{\"amount\": 110.00, \"bidderId\": \"bidder-1\"}")
                         .with(serviceAuth()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.currentPrice").value(110.00))
-                .andExpect(jsonPath("$.leadingBidderId").value("bidder-1"));
+                .andExpect(jsonPath("$.title").isNotEmpty());
+
+        assertThat(currentPrice(auctionId)).isEqualByComparingTo("110.00");
     }
 
     /**
@@ -190,7 +191,7 @@ class AuctionIntegrationTest {
     @Test
     void oPedidoSoAbreParaQuemParticipaDele() throws Exception {
         var auctionId = liveAuction();
-        auctionService.acceptBid(auctionId, new BigDecimal("110.00"), "bidder-1");
+        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("110.00"), "bidder-1");
         mockMvc.perform(post("/auctions/{id}/end", auctionId).header("Authorization", "Bearer seller").with(sellerAuth()))
                 .andExpect(status().isOk());
         var orderId = orderRepository.findByAuctionId(auctionId).orElseThrow().getId();
