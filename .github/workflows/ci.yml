@@ -56,14 +56,63 @@ jobs:
       - run: npx playwright install chromium --with-deps
       - run: npm run e2e
 
-  # Sobe o docker-compose.yml inteiro e percorre leilão, lance e pagamento.
+  # Ambiente principal: roda o mesmo script de deploy usado localmente, em um cluster Kind do zero.
+  kind-smoke:
+    # No ubuntu-latest (26.04), a porta 443, usada pelo cluster, já vem ocupada.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hosts locais
+        run: echo "127.0.0.1 app.local api.local keycloak.local config.local conduktor.local k8s.local" | sudo tee -a /etc/hosts
+      - name: Portas já ocupadas no runner
+        run: sudo ss -ltnp
+      - name: Deploy completo
+        run: ./scripts/linux-deploy/deploy-all.sh
+      - name: Smoke test
+        run: ./scripts/smoke-test.sh
+      - name: Os dados sobrevivem à recriação do pod do Postgres
+        run: |
+          count() { kubectl exec -n bidflow deployment/postgres -- psql -U keycloak -d auction -tAc 'select count(*) from auctions'; }
+          before="$(count)"
+          kubectl delete pod -n bidflow -l app=postgres
+          kubectl wait --for=condition=Ready pod -n bidflow -l app=postgres --timeout=120s
+          after="$(count)"
+          echo "leilões antes: $before, depois: $after"
+          [ "$before" -gt 0 ] && [ "$before" = "$after" ]
+      - name: Atualizar um serviço no cluster
+        run: |
+          ./scripts/linux-deploy/redeploy.sh bid-service
+          pwsh ./scripts/windows-deploy/redeploy.ps1 config-server
+          ./scripts/smoke-test.sh
+      - name: Sintaxe do deploy-all.ps1
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/scripts/windows-deploy/deploy-all.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+      - name: Consumidores Kafka
+        if: always()
+        run: kubectl exec -n kafka kafka-cluster-broker-pool-0 -- bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --all-groups
+      - name: Diagnóstico
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide
+          kubectl get kafka,kafkatopic -n kafka -o wide
+          kubectl get events -A --sort-by=.lastTimestamp | tail -60
+          kubectl describe nodes | tail -40
+          for d in keycloak config-server api-gateway auction-service bid-service payment-service notification-service; do
+            echo "===== $d"; kubectl logs -n bidflow "deployment/$d" --tail=60 || true
+          done
+
+  # Ambiente alternativo: sobe o docker-compose.yml inteiro e percorre leilão, lance e pagamento.
   compose-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - run: docker compose --profile apps up -d --build --wait
-      - run: ./scripts/smoke-test.sh
+      - run: BASE_URL=http://localhost:4200 ./scripts/smoke-test.sh
       - name: Logs
         if: failure()
         run: docker compose --profile apps logs --tail=200

@@ -5,6 +5,9 @@ metadata:
   namespace: bidflow
 spec:
   replicas: 1
+  # Desliga o pod antigo antes de criar o novo: dois Postgres não podem usar a mesma pasta de dados.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: postgres
@@ -21,10 +24,21 @@ spec:
           envFrom:
             - secretRef:
                 name: postgres-secret
+          readinessProbe:
+            # -h força TCP: durante os scripts iniciais, o Postgres só aceita conexões pelo socket local.
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "keycloak", "-d", "keycloak"]
+            periodSeconds: 5
+            timeoutSeconds: 5
           volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
             - name: init-scripts
               mountPath: /docker-entrypoint-initdb.d
       volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: postgres-data
         - name: init-scripts
           configMap:
             name: postgres-init-scripts

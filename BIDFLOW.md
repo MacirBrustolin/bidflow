@@ -81,16 +81,20 @@ Payments are created from `ORDER_CREATED` on `bidflow.auction.events`. Confirmin
 
 List filters: `GET /api/auctions?status=LIVE`, `GET /api/auctions?sellerId={sub}` (My auctions).
 
-## Local access (Docker Compose)
+## Local access
 
-| What                              | Address                                           |
-|-----------------------------------|---------------------------------------------------|
-| Frontend                          | http://localhost:4200                             |
-| API gateway                       | http://localhost:8085                             |
-| Keycloak (admin console)          | http://localhost:8080, user `admin` / `admin`     |
-| Postgres                          | `localhost:5432`, user `keycloak` / `keycloak-password` |
-| Kafka, from your machine          | `localhost:9092`                                  |
-| Kafka, from another container     | `kafka:29092`                                     |
+| What                     | Kind                                                | Docker Compose          |
+|--------------------------|-----------------------------------------------------|-------------------------|
+| Frontend                 | http://app.local                                    | http://localhost:4200   |
+| API gateway              | http://api.local                                    | http://localhost:8085   |
+| Keycloak (admin / admin) | http://keycloak.local                               | http://localhost:8080   |
+| Conduktor (Kafka UI)     | http://conduktor.local                              | not included            |
+| Headlamp (cluster UI)    | http://k8s.local                                    | not included            |
+| Postgres                 | `kubectl port-forward svc/postgres 5432:5432 -n bidflow` | `localhost:5432`   |
+| Kafka                    | `kafka-cluster-kafka-bootstrap.kafka.svc:9092`, inside the cluster | `localhost:9092` |
+
+Conduktor signs in with `admin@bidflow.local` / `Conduktor123!`. Headlamp asks for a token:
+`kubectl create token headlamp-admin -n kube-system`.
 
 ### Test users
 
@@ -106,6 +110,6 @@ To get a token without the frontend, go through its `/auth` path, so that the to
 expect:
 
 ```bash
-curl -s http://localhost:4200/auth/realms/bidflow/protocol/openid-connect/token \
+curl -s http://app.local/auth/realms/bidflow/protocol/openid-connect/token \
   -d grant_type=password -d client_id=bidflow-web -d username=seller1 -d password=password
 ```
