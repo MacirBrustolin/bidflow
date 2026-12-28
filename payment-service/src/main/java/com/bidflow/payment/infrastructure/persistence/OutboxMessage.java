@@ -33,6 +33,10 @@ public class OutboxMessage {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    // Preenchida pelo banco. É ela que define a ordem de envio.
+    @Column(insertable = false, updatable = false)
+    private Long position;
+
     @Column(name = "published_at")
     private Instant publishedAt;
 
