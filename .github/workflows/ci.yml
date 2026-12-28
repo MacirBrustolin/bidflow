@@ -161,6 +161,39 @@ jobs:
           seq 110 117 | xargs -P 8 -I{} curl -s -o /dev/null -w '{} %{http_code}\n' http://app.local/api/bids \
             -H "Authorization: Bearer $bidder" -H 'Content-Type: application/json' -d "{\"auctionId\":\"$auction\",\"amount\":{}}" | tee lances.txt
           [ "$(grep -c ' 201$' lances.txt)" = 1 ] && [ "$(grep -c ' 409$' lances.txt)" = 7 ]
+      - name: Um pagamento recusado avisa os outros serviços, e cliques repetidos cobram uma vez
+        run: |
+          sql() { kubectl exec -n bidflow deployment/postgres -- psql -U keycloak -d payment -qtAc "$1"; }
+          login() { curl -fsS http://app.local/auth/realms/bidflow/protocol/openid-connect/token -d grant_type=password -d client_id=bidflow-web -d "username=$1" -d password=password | jq -er .access_token; }
+          api() { curl -fsS -H "Authorization: Bearer $1" -H 'Content-Type: application/json' "${@:3}" "http://app.local/api$2"; }
+          # O gateway de pagamento falso passa a recusar valores terminados em ,99
+          kubectl set env -n bidflow deployment/payment-service BIDFLOW_PAYMENT_STUB_SIMULATE_FAILURES=true
+          kubectl rollout status -n bidflow deployment/payment-service --timeout=300s
+          seller="$(login seller1)"; bidder="$(login bidder1)"
+          # order <valor do lance>: vende um item, espera o pagamento existir e mostra o id do pedido
+          order() {
+            local auction order
+            auction="$(api "$seller" /auctions -d '{"title":"Pagamento","startingPrice":100,"minBidIncrement":10}' | jq -er .id)"
+            api "$seller" "/auctions/$auction/start" -X POST > /dev/null
+            api "$bidder" /bids -d "{\"auctionId\":\"$auction\",\"amount\":$1}" > /dev/null
+            api "$seller" "/auctions/$auction/end" -X POST > /dev/null
+            order="$(api "$bidder" /orders | jq -er --arg id "$auction" '.[] | select(.auctionId == $id) | .id')"
+            for _ in $(seq 1 30); do api "$bidder" "/payments/by-order/$order" > /dev/null 2>&1 && break; sleep 1; done
+            echo "$order"
+          }
+          pay() { curl -s -o /dev/null -w '%{http_code}\n' -X POST -H "Authorization: Bearer $bidder" "http://app.local/api/payments/by-order/$1/confirm"; }
+          published() { sql "select string_agg(payload::json ->> 'eventType', ',' order by position) from outbox_messages where message_key = '$1' and published_at is not null"; }
+
+          declined="$(order 150.99)"
+          status="$(pay "$declined")"; echo "pagamento recusado: $status"; [ "$status" = 402 ]
+          for _ in $(seq 1 15); do [ "$(published "$declined")" = PAYMENT_FAILED ] && break; sleep 1; done
+          echo "publicados: $(published "$declined")"; [ "$(published "$declined")" = PAYMENT_FAILED ]
+
+          accepted="$(order 150)"
+          export -f pay; export bidder accepted
+          seq 1 6 | xargs -P 6 -I{} bash -c 'pay "$accepted"' | sort | uniq -c
+          for _ in $(seq 1 15); do [ -n "$(published "$accepted")" ] && break; sleep 1; done
+          echo "publicados: $(published "$accepted")"; [ "$(published "$accepted")" = PAYMENT_COMPLETED ]
       - name: Sintaxe do deploy-all.ps1
         shell: pwsh
         run: |
