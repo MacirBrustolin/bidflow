@@ -3,9 +3,14 @@ kind: Service
 metadata:
   name: payment-service
   namespace: bidflow
+  # O ServiceMonitor procura esta etiqueta, e a porta pelo nome (k8s/monitoring/servicemonitor-bidflow.yaml)
+  labels:
+    app: payment-service
+    bidflow.io/metrics: "true"
 spec:
   selector:
     app: payment-service
   ports:
-    - port: 8080
+    - name: http
+      port: 8080
       targetPort: 8080

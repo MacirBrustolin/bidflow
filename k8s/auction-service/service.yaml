@@ -3,9 +3,14 @@ kind: Service
 metadata:
   name: auction-service
   namespace: bidflow
+  # O ServiceMonitor procura esta etiqueta, e a porta pelo nome (k8s/monitoring/servicemonitor-bidflow.yaml)
+  labels:
+    app: auction-service
+    bidflow.io/metrics: "true"
 spec:
   selector:
     app: auction-service
   ports:
-    - port: 8080
+    - name: http
+      port: 8080
       targetPort: 8080

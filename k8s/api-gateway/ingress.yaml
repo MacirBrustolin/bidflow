@@ -21,7 +21,8 @@ spec:
                 name: notification-service
                 port:
                   number: 8080
-          - path: /
+          # Só a API. Com "/", /actuator também ficaria aberto para fora do cluster
+          - path: /api
             pathType: Prefix
             backend:
               service:
