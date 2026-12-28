@@ -2,12 +2,15 @@ package com.bidflow.auction.service;
 
 import com.bidflow.auction.client.BidClient;
 import com.bidflow.auction.domain.dto.LeaderBid;
+import com.bidflow.auction.domain.entity.AcceptedBid;
 import com.bidflow.auction.domain.entity.Auction;
 import com.bidflow.auction.domain.enums.AuctionEventType;
 import com.bidflow.auction.domain.enums.AuctionStatus;
 import com.bidflow.auction.messaging.AuctionEventPublisher;
+import com.bidflow.auction.repository.AcceptedBidRepository;
 import com.bidflow.auction.repository.AuctionRepository;
 import com.bidflow.auction.repository.specifications.AuctionSpecifications;
+import com.bidflow.auction.presentation.dto.AcceptedBidResponse;
 import com.bidflow.auction.presentation.dto.AuctionSort;
 import com.bidflow.auction.presentation.dto.CreateAuctionRequest;
 import com.bidflow.auction.presentation.dto.UpdateAuctionRequest;
@@ -39,6 +42,7 @@ public class AuctionService {
     private static final Logger log = LoggerFactory.getLogger(AuctionService.class);
 
     private final AuctionRepository auctionRepository;
+    private final AcceptedBidRepository acceptedBidRepository;
     private final AuctionEventPublisher eventPublisher;
     private final BidClient bidClient;
     private final WatchlistService watchlistService;
@@ -48,6 +52,7 @@ public class AuctionService {
 
     public AuctionService(
             AuctionRepository auctionRepository,
+            AcceptedBidRepository acceptedBidRepository,
             AuctionEventPublisher eventPublisher,
             BidClient bidClient,
             WatchlistService watchlistService,
@@ -56,6 +61,7 @@ public class AuctionService {
             @Value("${bidflow.auction.anti-snipe.extend-seconds:30}") int antiSnipeExtendSeconds
     ) {
         this.auctionRepository = auctionRepository;
+        this.acceptedBidRepository = acceptedBidRepository;
         this.eventPublisher = eventPublisher;
         this.bidClient = bidClient;
         this.watchlistService = watchlistService;
@@ -260,8 +266,13 @@ public class AuctionService {
 
 
     @Transactional
-    public Auction acceptBid(UUID auctionId, BigDecimal amount, String bidderId) {
+    public AcceptedBidResponse acceptBid(UUID auctionId, UUID bidId, BigDecimal amount, String bidderId) {
         var auction = getRequiredForUpdate(auctionId);
+        // Vem antes das regras: um lance já aceito continua aceito, mesmo que o leilão tenha seguido ou encerrado
+        var repeated = acceptedBidRepository.findById(bidId);
+        if (repeated.isPresent()) {
+            return new AcceptedBidResponse(bidId, auction.getTitle(), repeated.get().getPreviousLeaderId());
+        }
         if (auction.isOwnedBy(bidderId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller cannot bid on own auction");
         }
@@ -280,8 +291,11 @@ public class AuctionService {
             );
         }
 
+        var previousLeaderId = auction.getLeadingBidderId();
         auction.acceptBid(amount, bidderId);
-        return finalizeAcceptedBid(auction);
+        acceptedBidRepository.save(new AcceptedBid(bidId, auctionId, bidderId, amount, previousLeaderId));
+        finalizeAcceptedBid(auction);
+        return new AcceptedBidResponse(bidId, auction.getTitle(), previousLeaderId);
     }
 
     @Transactional
@@ -306,13 +320,12 @@ public class AuctionService {
         }
     }
 
-    private Auction finalizeAcceptedBid(Auction auction) {
+    private void finalizeAcceptedBid(Auction auction) {
         var extended = maybeExtendEndsAt(auction);
         eventPublisher.publish(auction, AuctionEventType.AUCTION_PRICE_UPDATED);
         if (extended) {
             eventPublisher.publish(auction, AuctionEventType.AUCTION_EXTENDED);
         }
-        return auction;
     }
 
     private boolean maybeExtendEndsAt(Auction auction) {

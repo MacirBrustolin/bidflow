@@ -104,8 +104,9 @@ public class AuctionController {
      * O token é do bid-service, então o autor do lance vem no corpo.
      */
     @PostMapping("/{id}/accept-bid")
-    public AuctionResponse acceptBid(@PathVariable UUID id, @Valid @RequestBody AcceptBidRequest request) {
-        return AuctionResponse.from(auctionService.acceptBid(id, request.amount(), request.bidderId()));
+    public AcceptedBidResponse acceptBid(@PathVariable UUID id, @Valid @RequestBody AcceptBidRequest request) {
+        var bidId = request.bidId() != null ? request.bidId() : UUID.randomUUID();
+        return auctionService.acceptBid(id, bidId, request.amount(), request.bidderId());
     }
 
     private AuctionPageResponse toPageResponse(org.springframework.data.domain.Page<Auction> page, Jwt jwt) {

@@ -1,17 +1,23 @@
 package com.bidflow.bid.application.service;
 
 import com.bidflow.bid.application.dto.PlaceBidCommand;
+import com.bidflow.bid.application.port.out.AuctionAnswer;
 import com.bidflow.bid.application.port.out.AuctionPort;
 import com.bidflow.bid.application.port.out.TransactionPort;
+import com.bidflow.bid.domain.exception.AuctionUnavailableException;
 import com.bidflow.bid.domain.exception.BidRejectedException;
 import com.bidflow.bid.domain.exception.InvalidMaxBidException;
 import com.bidflow.bid.domain.model.Auction;
 import com.bidflow.bid.domain.model.Bid;
+import com.bidflow.bid.domain.model.BidStatus;
+import com.bidflow.bid.domain.model.ProxyBid;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -28,6 +34,7 @@ class PlaceBidServiceTest {
     private final InMemoryBids bids = new InMemoryBids();
     private final InMemoryBids.ProxyBids proxyBids = new InMemoryBids.ProxyBids();
     private final List<String> outbidLeaders = new ArrayList<>();
+    private BidSaga saga;
     private final PlaceBidService service = newService();
 
     @Test
@@ -86,16 +93,46 @@ class PlaceBidServiceTest {
         assertThat(bids.saved).hasSize(1);
     }
 
+    @Test
+    void semResposta_oLanceFicaPendente_eContinuarTerminaUmaVezSo() {
+        auction.losesAnswers = true;
+        var pending = service.place(bid("ana", 110, 150, null)).bid();
+        assertThat(pending.status()).isEqualTo(BidStatus.PENDING);
+        assertThat(outbidLeaders).as("nenhum evento ainda").isEmpty();
+
+        auction.losesAnswers = false;
+        // Como se duas réplicas pegassem o mesmo lance
+        saga.proceed(pending);
+        saga.proceed(pending);
+
+        assertThat(bids.saved).extracting(Bid::status).containsExactly(BidStatus.ACCEPTED);
+        assertThat(outbidLeaders).hasSize(1);
+        assertThat(proxyBids.find(AUCTION_ID, "ana").orElseThrow().maxAmount()).isEqualByComparingTo("150");
+    }
+
+    @Test
+    void umLanceTerminadoMaisTarde_naoDesfazOValorMaximoMaisNovo() {
+        auction.losesAnswers = true;
+        var pending = service.place(bid("ana", 110, 500, null)).bid();
+        auction.losesAnswers = false;
+        proxyBids.save(new ProxyBid(AUCTION_ID, "ana", BigDecimal.valueOf(200), pending.placedAt().plusSeconds(1)));
+
+        saga.proceed(pending);
+
+        assertThat(proxyBids.find(AUCTION_ID, "ana").orElseThrow().maxAmount()).isEqualByComparingTo("200");
+    }
+
     private PlaceBidService newService() {
-        var recorder = new BidRecorder(auction, bids, (bid, before) -> outbidLeaders.add(before.leadingBidderId()));
         var transaction = new TransactionPort() {
             @Override
             public <T> T inTransaction(Supplier<T> work) {
                 return work.get();
             }
         };
-        return new PlaceBidService(auction, bids, proxyBids, bidderId -> { }, recorder,
-                new ProxyBidResolver(auction, proxyBids, recorder), transaction);
+        saga = new BidSaga(auction, bids, proxyBids,
+                (bid, answer) -> outbidLeaders.add(answer.previousLeaderId()), transaction);
+        return new PlaceBidService(auction, bids, bidderId -> { }, saga,
+                new ProxyBidResolver(auction, bids, proxyBids, saga), transaction);
     }
 
     private static PlaceBidCommand bid(String bidder, int amount, Integer max, String key) {
@@ -108,10 +145,13 @@ class PlaceBidServiceTest {
 
         BigDecimal price = BigDecimal.valueOf(100);
         String leader;
+        /** Aceita o lance, mas a resposta se perde no caminho. */
+        boolean losesAnswers;
+        private final Set<UUID> accepted = new HashSet<>();
 
         @Override
         public Auction getAuction(UUID auctionId) {
-            return new Auction(auctionId, "Relógio", "LIVE", price, BigDecimal.TEN, leader, leader);
+            return new Auction(auctionId, "vendedor", "Relógio", "LIVE", price, BigDecimal.TEN, leader, leader);
         }
 
         @Override
@@ -120,9 +160,16 @@ class PlaceBidServiceTest {
         }
 
         @Override
-        public void acceptBid(UUID auctionId, BigDecimal amount, String bidderId) {
-            price = amount;
-            leader = bidderId;
+        public AuctionAnswer acceptBid(Bid bid) {
+            var previousLeader = leader;
+            if (accepted.add(bid.id())) {
+                price = bid.amount();
+                leader = bid.bidderId();
+            }
+            if (losesAnswers) {
+                throw new AuctionUnavailableException("sem resposta", null);
+            }
+            return new AuctionAnswer.Accepted("Relógio", previousLeader);
         }
     }
 }

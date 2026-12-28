@@ -8,4 +8,6 @@ import java.util.UUID;
 public interface BidIdempotencyJpaRepository extends JpaRepository<BidIdempotencyJpaEntity, UUID> {
 
     Optional<BidIdempotencyJpaEntity> findByBidderIdAndIdempotencyKey(String bidderId, String idempotencyKey);
+
+    void deleteByBidId(UUID bidId);
 }

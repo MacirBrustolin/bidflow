@@ -1,6 +1,7 @@
 package com.bidflow.bid.domain.model;
 
 import com.bidflow.bid.domain.exception.BidRejectedException;
+import com.bidflow.bid.domain.exception.SellerCannotBidException;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -11,6 +12,7 @@ import java.util.UUID;
  */
 public record Auction(
         UUID id,
+        String sellerId,
         String title,
         String status,
         BigDecimal currentPrice,
@@ -35,6 +37,12 @@ public record Auction(
     public void requireLive() {
         if (!isLive()) {
             throw new BidRejectedException("Auction is not live");
+        }
+    }
+
+    public void requireAnotherSeller(String bidderId) {
+        if (bidderId.equals(sellerId)) {
+            throw new SellerCannotBidException("Seller cannot bid on own auction");
         }
     }
 

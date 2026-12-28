@@ -92,12 +92,12 @@ class AuctionConcurrencyTest {
     @Test
     void umLanceAceitoDuranteOEncerramentoNaoSePerde() {
         var auctionId = liveAuction();
-        auctionService.acceptBid(auctionId, new BigDecimal("200"), "bidder-1");
+        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("200"), "bidder-1");
         // Enquanto o encerramento espera a resposta do bid-service, outro lance é aceito
         when(bidClient.findLeader(any(), any())).thenAnswer(call -> {
             CompletableFuture.runAsync(() -> {
                 if (auctionRepository.findById(auctionId).orElseThrow().getLeadingBidderId().equals("bidder-1")) {
-                    auctionService.acceptBid(auctionId, new BigDecimal("500"), "bidder-2");
+                    auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("500"), "bidder-2");
                 }
             }).get(10, TimeUnit.SECONDS);
             return Optional.of(bid(auctionId, "bidder-1", "200"));
@@ -129,7 +129,7 @@ class AuctionConcurrencyTest {
                 results.add(threads.submit(() -> {
                     together.await();
                     try {
-                        auctionService.acceptBid(auctionId, amount, "bidder-" + amount);
+                        auctionService.acceptBid(auctionId, UUID.randomUUID(), amount, "bidder-" + amount);
                         return amount;
                     } catch (ResponseStatusException refused) {
                         return null;
@@ -155,10 +155,30 @@ class AuctionConcurrencyTest {
         auction.setEndsAt(Instant.now().minusSeconds(3));
         auctionRepository.save(auction);
 
-        assertThatThrownBy(() -> auctionService.acceptBid(auctionId, new BigDecimal("300"), "atrasado"))
+        assertThatThrownBy(() -> auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("300"), "atrasado"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("ended");
 
         assertThat(auctionRepository.findById(auctionId).orElseThrow().getCurrentPrice()).isEqualByComparingTo("100");
+    }
+
+    /**
+     * O bid-service repete o pedido quando fica sem resposta. O lance de 200 já foi superado, mas foi aceito.
+     */
+    @Test
+    void repetirUmLanceAceito_devolveAMesmaRespostaSemMudarOLeilao() {
+        var auctionId = liveAuction();
+        var bidId = UUID.randomUUID();
+        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("150"), "bidder-1");
+        var first = auctionService.acceptBid(auctionId, bidId, new BigDecimal("200"), "bidder-2");
+        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("300"), "bidder-3");
+
+        var repeated = auctionService.acceptBid(auctionId, bidId, new BigDecimal("200"), "bidder-2");
+
+        assertThat(repeated).isEqualTo(first);
+        assertThat(repeated.previousLeaderId()).isEqualTo("bidder-1");
+        var auction = auctionRepository.findById(auctionId).orElseThrow();
+        assertThat(auction.getCurrentPrice()).isEqualByComparingTo("300");
+        assertThat(auction.getLeadingBidderId()).isEqualTo("bidder-3");
     }
 }

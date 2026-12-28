@@ -161,6 +161,28 @@ jobs:
           seq 110 117 | xargs -P 8 -I{} curl -s -o /dev/null -w '{} %{http_code}\n' http://app.local/api/bids \
             -H "Authorization: Bearer $bidder" -H 'Content-Type: application/json' -d "{\"auctionId\":\"$auction\",\"amount\":{}}" | tee lances.txt
           [ "$(grep -c ' 201$' lances.txt)" = 1 ] && [ "$(grep -c ' 409$' lances.txt)" = 7 ]
+      - name: Um lance sem resposta do leilão é terminado depois
+        run: |
+          sql() { kubectl exec -n bidflow deployment/postgres -- psql -U keycloak -d "$1" -qtAc "$2"; }
+          login() { curl -fsS http://app.local/auth/realms/bidflow/protocol/openid-connect/token -d grant_type=password -d client_id=bidflow-web -d "username=$1" -d password=password | jq -er .access_token; }
+          api() { curl -fsS -H "Authorization: Bearer $1" -H 'Content-Type: application/json' "${@:3}" "http://app.local/api$2"; }
+          seller="$(login seller1)"; bidder="$(login bidder1)"
+          auction="$(api "$seller" /auctions -d '{"title":"Saga","startingPrice":100,"minBidIncrement":10}' | jq -er .id)"
+          api "$seller" "/auctions/$auction/start" -X POST > /dev/null
+          # Outra transação segura a linha do leilão por 15 s: ele ainda pode ser lido, mas o aceite espera e estoura o tempo
+          sql auction "begin; select 1 from auctions where id = '$auction' for update; select pg_sleep(15); commit" > /dev/null & lock=$!
+          sleep 2
+          bid="$(api "$bidder" /bids -d "{\"auctionId\":\"$auction\",\"amount\":150}")"
+          echo "$bid"; jq -e '.status == "PENDING"' <<< "$bid" > /dev/null
+          id="$(jq -er .id <<< "$bid")"
+          status() { sql bid "select status from bids where id = '$id'"; }
+          for _ in $(seq 1 40); do [ "$(status)" = ACCEPTED ] && break; sleep 1; done
+          wait "$lock"
+          price="$(api "$bidder" "/auctions/$auction" | jq .currentPrice)"
+          accepted="$(sql auction "select count(*) from accepted_bids where auction_id = '$auction'")"
+          events="$(sql bid "select count(*) from outbox_messages where message_key = '$auction'")"
+          echo "lance: $(status), preço: $price, aceites: $accepted, eventos: $events"
+          [ "$(status)" = ACCEPTED ] && jq -en "$price == 150" > /dev/null && [ "$accepted" = 1 ] && [ "$events" = 1 ]
       - name: Um pagamento recusado avisa os outros serviços, e cliques repetidos cobram uma vez
         run: |
           sql() { kubectl exec -n bidflow deployment/postgres -- psql -U keycloak -d payment -qtAc "$1"; }

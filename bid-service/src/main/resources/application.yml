@@ -2,6 +2,12 @@ server:
   port: 8080
 
 spring:
+  # A outbox e a recuperação de lances rodam em threads separadas: uma espera de rede em uma não atrasa a outra
+  task:
+    scheduling:
+      pool:
+        size: 2
+
   application:
     name: bid-service
 
@@ -57,11 +63,14 @@ bidflow:
     rate-limit:
       max-requests: 30
       window-seconds: 60
+    recovery-interval-ms: 5000
   kafka:
     topics:
       bid-events: bidflow.bid.events
   auction-service:
     base-url: ${AUCTION_SERVICE_URL:http://auction-service:8080}
+    connect-timeout: 1s
+    read-timeout: 2s
   outbox:
     poll-interval-ms: 2000
     send-timeout-ms: 10000
