@@ -19,7 +19,8 @@ Cada passo de evolução do BidFlow tem um texto curto: o problema, as opções,
    3. [A disputa de lances automáticos](04-3-disputa-automatica.md): calcular o resultado no domínio e testar por propriedades.
 5. Redis e múltiplas réplicas, em partes:
    1. [Um limite para todas as réplicas](05-1-limite-compartilhado.md): estado fora do pod, janela deslizante e o que fazer sem o Redis.
+   2. [O aviso que não chega](05-2-websocket-com-replicas.md): conexões abertas, pub/sub e sessão fixa no Ingress.
 
 Próximos passos planejados:
 
-5. WebSocket com várias réplicas e métricas do cluster (partes 2 e 3)
+5. Métricas do cluster e probes (parte 3)
