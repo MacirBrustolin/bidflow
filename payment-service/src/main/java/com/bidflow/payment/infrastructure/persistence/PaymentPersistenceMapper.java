@@ -20,6 +20,8 @@ final class PaymentPersistenceMapper {
         entity.setGatewayReference(payment.getGatewayReference());
         entity.setCreatedAt(payment.getCreatedAt());
         entity.setCompletedAt(payment.getCompletedAt());
+        entity.setAttempt(payment.getAttempt());
+        entity.setProcessingStartedAt(payment.getProcessingStartedAt());
         return entity;
     }
 
@@ -34,7 +36,9 @@ final class PaymentPersistenceMapper {
                 entity.getStatus(),
                 entity.getGatewayReference(),
                 entity.getCreatedAt(),
-                entity.getCompletedAt()
+                entity.getCompletedAt(),
+                entity.getAttempt(),
+                entity.getProcessingStartedAt()
         );
     }
 }

@@ -6,7 +6,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.util.UUID;
 
 @Component
 public class StubPaymentGatewayAdapter implements PaymentGatewayPort {
@@ -24,7 +23,8 @@ public class StubPaymentGatewayAdapter implements PaymentGatewayPort {
         if (simulateFailures && endsWithDeclineAmount(payment.getAmount().amount())) {
             return GatewayChargeResult.failure("Card declined (stub gateway)");
         }
-        return GatewayChargeResult.success("stub-" + UUID.randomUUID());
+        // Um gateway real recebe a chave (na Stripe, o cabeçalho Idempotency-Key). Aqui ela vira a própria referência.
+        return GatewayChargeResult.success("stub-" + payment.chargeKey());
     }
 
     private static boolean endsWithDeclineAmount(BigDecimal amount) {

@@ -40,6 +40,11 @@ public class PaymentJpaEntity {
 
     private Instant completedAt;
 
+    @Column(nullable = false)
+    private int attempt;
+
+    private Instant processingStartedAt;
+
     protected PaymentJpaEntity() {
     }
 
@@ -121,5 +126,21 @@ public class PaymentJpaEntity {
 
     public void setCompletedAt(Instant completedAt) {
         this.completedAt = completedAt;
+    }
+
+    public int getAttempt() {
+        return attempt;
+    }
+
+    public void setAttempt(int attempt) {
+        this.attempt = attempt;
+    }
+
+    public Instant getProcessingStartedAt() {
+        return processingStartedAt;
+    }
+
+    public void setProcessingStartedAt(Instant processingStartedAt) {
+        this.processingStartedAt = processingStartedAt;
     }
 }

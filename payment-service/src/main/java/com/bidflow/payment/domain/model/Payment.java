@@ -1,10 +1,13 @@
 package com.bidflow.payment.domain.model;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
 public class Payment {
+
+    static final Duration PROCESSING_TIMEOUT = Duration.ofMinutes(1);
 
     private final UUID id;
     private final UUID orderId;
@@ -16,6 +19,8 @@ public class Payment {
     private String gatewayReference;
     private final Instant createdAt;
     private Instant completedAt;
+    private int attempt;
+    private Instant processingStartedAt;
 
     private Payment(
             UUID id,
@@ -27,7 +32,9 @@ public class Payment {
             PaymentStatus status,
             String gatewayReference,
             Instant createdAt,
-            Instant completedAt
+            Instant completedAt,
+            int attempt,
+            Instant processingStartedAt
     ) {
         this.id = Objects.requireNonNull(id);
         this.orderId = Objects.requireNonNull(orderId);
@@ -39,6 +46,8 @@ public class Payment {
         this.gatewayReference = gatewayReference;
         this.createdAt = Objects.requireNonNull(createdAt);
         this.completedAt = completedAt;
+        this.attempt = attempt;
+        this.processingStartedAt = processingStartedAt;
     }
 
     public static Payment createForOrder(
@@ -60,6 +69,8 @@ public class Payment {
                 PaymentStatus.INITIATED,
                 null,
                 createdAt,
+                null,
+                0,
                 null
         );
     }
@@ -74,7 +85,9 @@ public class Payment {
             PaymentStatus status,
             String gatewayReference,
             Instant createdAt,
-            Instant completedAt
+            Instant completedAt,
+            int attempt,
+            Instant processingStartedAt
     ) {
         return new Payment(
                 id,
@@ -86,15 +99,46 @@ public class Payment {
                 status,
                 gatewayReference,
                 createdAt,
-                completedAt
+                completedAt,
+                attempt,
+                processingStartedAt
         );
     }
 
-    public void beginProcessing() {
-        if (status != PaymentStatus.INITIATED) {
-            throw new IllegalStateException("Payment is not awaiting confirmation");
+    /**
+     * Reserva o pagamento para uma cobrança. Quem não conseguir a reserva não pode cobrar.
+     * <p>
+     * Uma cobrança sem resposta há mais de {@link #PROCESSING_TIMEOUT} pode ser refeita, porque o serviço pode ter
+     * parado no meio. O resultado dela é desconhecido, então a tentativa é a mesma e a chave também.
+     */
+    public void beginProcessing(Instant now) {
+        switch (status) {
+            case INITIATED, FAILED -> attempt++;
+            case PROCESSING -> {
+                if (processingStartedAt.plus(PROCESSING_TIMEOUT).isAfter(now)) {
+                    throw new IllegalStateException("Payment is already being processed");
+                }
+            }
+            case SUCCEEDED -> throw new IllegalStateException("Payment is already completed");
         }
         status = PaymentStatus.PROCESSING;
+        processingStartedAt = now;
+        completedAt = null;
+    }
+
+    /**
+     * Identifica a tentativa no gateway. Repetir a cobrança com a mesma chave devolve o primeiro resultado, sem cobrar
+     * de novo. Depois de uma recusa a tentativa é outra, e a chave muda.
+     */
+    public String chargeKey() {
+        return id + "-" + attempt;
+    }
+
+    /**
+     * Se o resultado desta tentativa ainda é esperado, ou se outra chamada já o gravou.
+     */
+    public boolean isAwaitingResultOf(String chargeKey) {
+        return status == PaymentStatus.PROCESSING && chargeKey().equals(chargeKey);
     }
 
     public void markSucceeded(String gatewayReference, Instant completedAt) {
@@ -156,5 +200,13 @@ public class Payment {
 
     public Instant getCompletedAt() {
         return completedAt;
+    }
+
+    public int getAttempt() {
+        return attempt;
+    }
+
+    public Instant getProcessingStartedAt() {
+        return processingStartedAt;
     }
 }

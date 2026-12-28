@@ -75,7 +75,7 @@ GET  /api/payments/by-order/{orderId}
 POST /api/payments/by-order/{orderId}/confirm
 ```
 
-Payments are created from `ORDER_CREATED` on `bidflow.auction.events`. Confirming publishes `PAYMENT_COMPLETED` on `bidflow.payment.events` and auction-service marks the order `PAID`.
+Payments are created from `ORDER_CREATED` on `bidflow.auction.events`. Confirming publishes `PAYMENT_COMPLETED` on `bidflow.payment.events` and auction-service marks the order `PAID`. A declined payment returns `402` and publishes `PAYMENT_FAILED`; the order stays open and the buyer can try again.
 
 `PUT /api/auctions/{id}` — edit draft auctions (title, description, starting price, min increment, scheduled end).
 
