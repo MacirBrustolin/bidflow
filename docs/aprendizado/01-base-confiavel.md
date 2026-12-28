@@ -114,6 +114,9 @@ kubectl delete pod -n bidflow -l app=postgres       # rode em outro
 
 ### B. Encontre um consumidor Kafka travado
 
+> O problema deste exercício foi corrigido no [passo 2](02-1-consumidor-travado.md). Para vê-lo acontecer, volte ao código
+> anterior com `git switch --detach 632db61` e rode `redeploy.sh notification-service` (ou `redeploy.ps1`).
+
 Rode `./scripts/smoke-test.sh`, ou faça o mesmo pela tela: crie um leilão, dê um lance e encerre. Tudo parece funcionar.
 Agora veja a posição de cada grupo de consumidores:
 
