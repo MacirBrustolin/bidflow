@@ -12,7 +12,7 @@ jobs:
     # Testcontainers requires Docker (available on ubuntu-latest runners).
     strategy:
       matrix:
-        service: [auction-service, bid-service, payment-service]
+        service: [api-gateway, config-server, auction-service, bid-service, payment-service]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -38,7 +38,8 @@ jobs:
         run: mvn -B test
 
   frontend:
-    runs-on: ubuntu-latest
+    # Versão fixa: o ubuntu-latest passou a ser o 26.04, que o Playwright 1.60 ainda não suporta.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -54,3 +55,15 @@ jobs:
       - run: npm run build
       - run: npx playwright install chromium --with-deps
       - run: npm run e2e
+
+  # Sobe o docker-compose.yml inteiro e percorre leilão, lance e pagamento.
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose --profile apps up -d --build --wait
+      - run: ./scripts/smoke-test.sh
+      - name: Logs
+        if: failure()
+        run: docker compose --profile apps logs --tail=200

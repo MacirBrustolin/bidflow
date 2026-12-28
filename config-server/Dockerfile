@@ -5,7 +5,7 @@ WORKDIR /workdir
 COPY pom.xml /workdir
 COPY src /workdir/src
 
-RUN mvn clean package
+RUN mvn -q clean package -DskipTests
 
 FROM eclipse-temurin:21.0.4_7-jre-alpine
 EXPOSE 8888

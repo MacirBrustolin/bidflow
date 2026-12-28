@@ -49,7 +49,7 @@ kubectl apply -f "$namespace_file"
 # Deploy Postgres
 echo "Deploying Postgres..."
 kubectl apply -f "$k8s_dir/postgres/secret.yaml" -n bidflow
-kubectl apply -f "$k8s_dir/postgres/init-db.yaml" -n bidflow
+kubectl apply -k "$k8s_dir/postgres"
 kubectl apply -f "$k8s_dir/postgres/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/postgres/service.yaml" -n bidflow
 kubectl wait --for=condition=available --timeout=120s deployment/postgres -n bidflow
@@ -57,7 +57,7 @@ kubectl wait --for=condition=available --timeout=120s deployment/postgres -n bid
 # Deploy Keycloak
 echo "Deploying Keycloak..."
 kubectl apply -f "$k8s_dir/keycloak/secret.yaml" -n bidflow
-kubectl apply -f "$k8s_dir/keycloak/realm-configmap.yaml" -n bidflow
+kubectl apply -k "$k8s_dir/keycloak"
 kubectl apply -f "$k8s_dir/keycloak/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/keycloak/service.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/keycloak/ingress.yaml" -n bidflow
@@ -65,7 +65,7 @@ kubectl wait --for=condition=available --timeout=180s deployment/keycloak -n bid
 
 # Deploy Config Server
 echo "Deploying Config Server..."
-kubectl apply -f "$k8s_dir/config-server/config-repo-configmap.yaml" -n bidflow
+kubectl apply -k "$k8s_dir/config-server"
 kubectl apply -f "$k8s_dir/config-server/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/config-server/service.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/config-server/ingress.yaml" -n bidflow

@@ -58,7 +58,7 @@ kubectl apply -f $namespaceFile
 # Deploy Postgres
 Write-Host "Deploying Postgres..." -ForegroundColor Yellow
 kubectl apply -f (Join-Path $k8sDir "postgres\secret.yaml") -n bidflow
-kubectl apply -f (Join-Path $k8sDir "postgres\init-db.yaml") -n bidflow
+kubectl apply -k (Join-Path $k8sDir "postgres")
 kubectl apply -f (Join-Path $k8sDir "postgres\deployment.yaml") -n bidflow
 kubectl apply -f (Join-Path $k8sDir "postgres\service.yaml") -n bidflow
 kubectl wait --for=condition=available --timeout=120s deployment/postgres -n bidflow
@@ -66,7 +66,7 @@ kubectl wait --for=condition=available --timeout=120s deployment/postgres -n bid
 # Deploy Keycloak
 Write-Host "Deploying Keycloak..." -ForegroundColor Yellow
 kubectl apply -f (Join-Path $k8sDir "keycloak\secret.yaml") -n bidflow
-kubectl apply -f (Join-Path $k8sDir "keycloak\realm-configmap.yaml") -n bidflow
+kubectl apply -k (Join-Path $k8sDir "keycloak")
 kubectl apply -f (Join-Path $k8sDir "keycloak\deployment.yaml") -n bidflow
 kubectl apply -f (Join-Path $k8sDir "keycloak\service.yaml") -n bidflow
 kubectl apply -f (Join-Path $k8sDir "keycloak\ingress.yaml") -n bidflow
@@ -74,7 +74,7 @@ kubectl wait --for=condition=available --timeout=180s deployment/keycloak -n bid
 
 # Deploy Config Server
 Write-Host "Deploying Config Server..." -ForegroundColor Yellow
-kubectl apply -f (Join-Path $k8sDir "config-server\config-repo-configmap.yaml") -n bidflow
+kubectl apply -k (Join-Path $k8sDir "config-server")
 kubectl apply -f (Join-Path $k8sDir "config-server\deployment.yaml") -n bidflow
 kubectl apply -f (Join-Path $k8sDir "config-server\service.yaml") -n bidflow
 kubectl apply -f (Join-Path $k8sDir "config-server\ingress.yaml") -n bidflow

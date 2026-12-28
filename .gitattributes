@@ -1,0 +1,2 @@
+# Scripts de shell quebram com o fim de linha do Windows (CRLF).
+*.sh text eol=lf
