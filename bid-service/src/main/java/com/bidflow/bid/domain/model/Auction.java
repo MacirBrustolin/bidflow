@@ -29,9 +29,12 @@ public record Auction(
         return "ENDED".equals(status);
     }
 
+    public BigDecimal increment() {
+        return minBidIncrement != null ? minBidIncrement : BigDecimal.ONE;
+    }
+
     public BigDecimal minimumNextBid() {
-        var increment = minBidIncrement != null ? minBidIncrement : BigDecimal.ONE;
-        return currentPrice.add(increment);
+        return currentPrice.add(increment());
     }
 
     public void requireLive() {

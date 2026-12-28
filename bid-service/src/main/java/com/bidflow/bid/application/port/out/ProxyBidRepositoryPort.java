@@ -13,5 +13,5 @@ public interface ProxyBidRepositoryPort {
 
     Optional<ProxyBid> find(UUID auctionId, String bidderId);
 
-    List<ProxyBid> findByAuctionHighestFirst(UUID auctionId);
+    List<ProxyBid> findByAuction(UUID auctionId);
 }

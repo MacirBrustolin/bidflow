@@ -28,8 +28,8 @@ public class ProxyBidRepositoryAdapter implements ProxyBidRepositoryPort {
     }
 
     @Override
-    public List<ProxyBid> findByAuctionHighestFirst(UUID auctionId) {
-        return proxyBids.findByAuctionIdOrderByMaxAmountDesc(auctionId).stream()
+    public List<ProxyBid> findByAuction(UUID auctionId) {
+        return proxyBids.findByAuctionId(auctionId).stream()
                 .map(ProxyBidJpaEntity::toDomain)
                 .toList();
     }
