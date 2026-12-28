@@ -1,6 +1,6 @@
 package com.bidflow.bid.integration;
 
-import com.bidflow.bid.messaging.BidPlacedEvent;
+import com.bidflow.bid.infrastructure.messaging.BidPlacedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
@@ -209,6 +209,43 @@ class BidPlaceIntegrationTest {
                 .andExpect(jsonPath("$.amount").value(130.00));
 
         wireMock.verify(1, postRequestedFor(urlMatching("/auctions/.*/accept-bid")));
+    }
+
+    /**
+     * O leilão já aceitou o lance do usuário. Se depois ele recusa o lance automático de outra pessoa, o primeiro continua valendo.
+     */
+    @Test
+    void quandoOLanceAutomaticoERecusado_oLanceDoUsuarioContinuaGravado() throws Exception {
+        jdbc.update("insert into proxy_bids (auction_id, bidder_id, max_amount, updated_at) values (?, 'bidder-2', 200, now())",
+                auctionId);
+        wireMock.stubFor(WireMock.post(urlMatching("/auctions/.*/accept-bid"))
+                .withRequestBody(WireMock.matchingJsonPath("$.bidderId", WireMock.equalTo("bidder-1")))
+                .inScenario("leilão").willSetStateTo("lance aceito")
+                .willReturn(WireMock.okJson("{}")));
+        wireMock.stubFor(WireMock.get(urlMatching("/auctions/.*/snapshot-system"))
+                .inScenario("leilão").whenScenarioStateIs("lance aceito")
+                .willReturn(WireMock.okJson("""
+                        {"status": "LIVE", "currentPrice": 125.00, "minBidIncrement": 5.00, "leadingBidderId": "bidder-1"}
+                        """)));
+        // Como se outro lance tivesse chegado primeiro
+        wireMock.stubFor(WireMock.post(urlMatching("/auctions/.*/accept-bid"))
+                .withRequestBody(WireMock.matchingJsonPath("$.bidderId", WireMock.equalTo("bidder-2")))
+                .willReturn(WireMock.jsonResponse("""
+                        {"message": "Bid must be at least 140.00"}
+                        """, 409)));
+
+        mockMvc.perform(post("/bids")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "Bearer bidder")
+                        .content("""
+                                {"auctionId": "%s", "amount": 125.00}
+                                """.formatted(auctionId))
+                        .with(bidderAuth()))
+                .andExpect(status().isCreated());
+
+        assertThat(jdbc.queryForList("select bidder_id from bids where auction_id = ?", String.class, auctionId))
+                .containsExactly("bidder-1");
+        wireMock.verify(2, postRequestedFor(urlMatching("/auctions/.*/accept-bid")));
     }
 
     private static SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor bidderAuth() {
