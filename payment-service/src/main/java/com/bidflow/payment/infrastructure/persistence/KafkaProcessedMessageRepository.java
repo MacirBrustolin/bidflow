@@ -6,10 +6,5 @@ import java.util.UUID;
 
 public interface KafkaProcessedMessageRepository extends JpaRepository<KafkaProcessedMessage, UUID> {
 
-    boolean existsByConsumerGroupAndTopicAndTopicPartitionAndRecordOffset(
-            String consumerGroup,
-            String topic,
-            int topicPartition,
-            long recordOffset
-    );
+    boolean existsByConsumerGroupAndEventId(String consumerGroup, String eventId);
 }

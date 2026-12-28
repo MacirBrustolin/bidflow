@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
@@ -33,9 +34,9 @@ class KafkaNotificationListenersTest {
     @BeforeEach
     void setUp() {
         doAnswer(invocation -> {
-            invocation.getArgument(2, Runnable.class).run();
+            invocation.getArgument(3, Runnable.class).run();
             return null;
-        }).when(idempotency).processOnce(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        }).when(idempotency).processOnce(any(), any(), any(), any());
         listeners = new KafkaNotificationListeners(broadcaster, dispatchService, idempotency);
     }
 
@@ -56,7 +57,7 @@ class KafkaNotificationListenersTest {
                 false
         );
 
-        listeners.onBidPlaced(event, null);
+        listeners.onBidPlaced(event, "id", null);
 
         verify(broadcaster).broadcast(auctionId, "BID_PLACED", event);
         verify(dispatchService).onBidPlaced(event);
@@ -83,7 +84,7 @@ class KafkaNotificationListenersTest {
                 null
         );
 
-        listeners.onAuctionEvent(event, null);
+        listeners.onAuctionEvent(event, "id", null);
 
         verify(broadcaster).broadcast(eq(auctionId), eq("AUCTION_STARTED"), eq(event));
         verify(dispatchService).onAuctionEvent(event);

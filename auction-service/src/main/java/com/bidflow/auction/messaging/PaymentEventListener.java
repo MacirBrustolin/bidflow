@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.listener.adapter.ConsumerRecordMetadata;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
@@ -27,8 +28,12 @@ public class PaymentEventListener {
             topics = "${bidflow.kafka.topics.payment-events}",
             groupId = CONSUMER_GROUP
     )
-    public void onPaymentEvent(@Payload PaymentEvent event, ConsumerRecordMetadata metadata) {
-        idempotency.processOnce(CONSUMER_GROUP, metadata, () -> {
+    public void onPaymentEvent(
+            @Payload PaymentEvent event,
+            @Header(name = KafkaConsumerIdempotency.EVENT_ID_HEADER, required = false) String eventId,
+            ConsumerRecordMetadata metadata
+    ) {
+        idempotency.processOnce(CONSUMER_GROUP, eventId, metadata, () -> {
             if (!"PAYMENT_COMPLETED".equals(event.eventType())) {
                 return;
             }
