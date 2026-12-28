@@ -100,6 +100,18 @@ jobs:
             sleep 2
           done
           echo "Mensagens paradas:"; echo "$stuck"; exit 1
+      - name: Um evento repetido gera um só aviso
+        run: |
+          kafka() { kubectl exec -i -n kafka kafka-cluster-broker-pool-0 -c kafka -- "$@" --bootstrap-server localhost:9092; }
+          event='event-id:ci-1\tchave\t{"eventType":"AUCTION_ENDING_SOON","auctionId":"11111111-1111-1111-1111-111111111111","sellerId":"ci","title":"CI"}\n'
+          # O segundo evento tem outro id: quando ele é processado, a repetição já passou
+          other="${event/ci-1/ci-2}"; other="${other/\"sellerId\":\"ci\"/\"sellerId\":\"ci-fim\"}"
+          printf "$event$event$other" | kafka bin/kafka-console-producer.sh --topic bidflow.auction.events \
+            --property parse.headers=true --property parse.key=true
+          count() { kubectl exec -n bidflow deployment/postgres -- psql -U keycloak -d notification -tAc "select count(*) from user_notifications where user_id = '$1'"; }
+          for _ in $(seq 1 30); do [ "$(count ci-fim)" = 1 ] && break; sleep 1; done
+          echo "avisos do evento repetido: $(count ci), do seguinte: $(count ci-fim)"
+          [ "$(count ci)" = 1 ] && [ "$(count ci-fim)" = 1 ]
       - name: Sintaxe do deploy-all.ps1
         shell: pwsh
         run: |
