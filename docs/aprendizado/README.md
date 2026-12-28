@@ -8,9 +8,10 @@ Cada passo de evolução do BidFlow tem um texto curto: o problema, as opções,
    2. [O evento repetido](02-2-evento-repetido.md): entrega *at-least-once* e consumidor idempotente.
    3. [A ordem dos eventos](02-3-ordem-dos-eventos.md): chave, partição e uma só réplica publicando.
    4. [Seguir uma requisição](02-4-seguir-uma-requisicao.md): id de correlação do navegador ao último consumidor.
+3. Segurança e concorrência, em partes:
+   1. [A identidade de um serviço](03-1-identidade-do-servico.md): client credentials, papéis, Secret e Job.
 
 Próximos passos planejados:
 
-3. Segurança e concorrência
 4. Arquitetura hexagonal e saga no lance
 5. Redis e múltiplas réplicas
