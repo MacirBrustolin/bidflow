@@ -17,7 +17,9 @@ Cada passo de evolução do BidFlow tem um texto curto: o problema, as opções,
    1. [Arquitetura hexagonal](04-1-arquitetura-hexagonal.md): núcleo, portas, adaptadores e um teste que protege o desenho.
    2. [A saga do lance](04-2-saga-do-lance.md): dois bancos, lance pendente e repetição segura.
    3. [A disputa de lances automáticos](04-3-disputa-automatica.md): calcular o resultado no domínio e testar por propriedades.
+5. Redis e múltiplas réplicas, em partes:
+   1. [Um limite para todas as réplicas](05-1-limite-compartilhado.md): estado fora do pod, janela deslizante e o que fazer sem o Redis.
 
 Próximos passos planejados:
 
-5. Redis e múltiplas réplicas
+5. WebSocket com várias réplicas e métricas do cluster (partes 2 e 3)
