@@ -18,7 +18,7 @@ public class SecurityConfig {
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .authorizeExchange(auth ->
                         auth.pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                                .pathMatchers("/**/actuator/health", "/**/actuator/info").permitAll()
+                                .pathMatchers("/actuator/health/**", "/**/actuator/health", "/**/actuator/info").permitAll()
                                 .pathMatchers("/*/actuator/**").hasAuthority("SCOPE_monitoring")
                                 .pathMatchers("/auth/**", "/ws/**").permitAll()
                                 .pathMatchers(HttpMethod.GET, "/api/auctions/public", "/api/auctions/public/**")

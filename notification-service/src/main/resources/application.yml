@@ -73,6 +73,15 @@ bidflow:
       admin1: admin1@bidflow.com
 
 management:
+  endpoint:
+    health:
+      # Cria /actuator/health/liveness e /actuator/health/readiness
+      probes:
+        enabled: true
+      group:
+        # Sem o banco, o pod não recebe requisições. A liveness não olha o banco, porque reiniciar o pod não o traz de volta.
+        readiness:
+          include: readinessState,db
   endpoints:
     web:
       exposure:

@@ -22,15 +22,24 @@ spec:
           envFrom:
             - configMapRef:
                 name: api-gateway-config
+          # Até iniciar, só esta probe roda: o serviço tem 5 minutos, e as outras não precisam adivinhar quanto esperar
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8085
+            periodSeconds: 5
+            failureThreshold: 60
+          # Falhou: o pod sai do Service, mas continua rodando
           readinessProbe:
             httpGet:
-              path: /actuator/health
+              path: /actuator/health/readiness
               port: 8085
-            initialDelaySeconds: 20
             periodSeconds: 5
+            timeoutSeconds: 3
+          # Falhou: o contêiner é reiniciado
           livenessProbe:
             httpGet:
-              path: /actuator/health
+              path: /actuator/health/liveness
               port: 8085
-            initialDelaySeconds: 40
             periodSeconds: 10
+            timeoutSeconds: 3
