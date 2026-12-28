@@ -92,10 +92,8 @@ class InMemoryBids implements BidRepositoryPort {
         }
 
         @Override
-        public List<ProxyBid> findByAuctionHighestFirst(UUID auctionId) {
-            return byBidder.values().stream()
-                    .sorted(Comparator.comparing(ProxyBid::maxAmount).reversed())
-                    .toList();
+        public List<ProxyBid> findByAuction(UUID auctionId) {
+            return List.copyOf(byBidder.values());
         }
     }
 }

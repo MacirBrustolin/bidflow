@@ -3,8 +3,8 @@ package com.bidflow.bid.application.service;
 import com.bidflow.bid.application.port.out.AuctionPort;
 import com.bidflow.bid.application.port.out.BidRepositoryPort;
 import com.bidflow.bid.application.port.out.ProxyBidRepositoryPort;
-import com.bidflow.bid.domain.model.Bid;
 import com.bidflow.bid.domain.model.BidStatus;
+import com.bidflow.bid.domain.model.ProxyDuel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -14,7 +14,8 @@ import java.util.UUID;
 public class ProxyBidResolver {
 
     private static final Logger log = LoggerFactory.getLogger(ProxyBidResolver.class);
-    private static final int MAX_ROUNDS = 25;
+    /** A disputa se resolve em poucos lances. O limite só protege a requisição se muitos lances chegarem no meio dela. */
+    private static final int MAX_ROUNDS = 10;
 
     private final AuctionPort auctions;
     private final BidRepositoryPort bids;
@@ -47,22 +48,13 @@ public class ProxyBidResolver {
         }
     }
 
-    /** @return true se um lance automático foi aceito, e a disputa pode ter mais uma rodada */
+    /** @return true se um lance automático foi aceito, e alguém ainda pode responder a ele */
     private boolean counterBid(UUID auctionId) {
-        var auction = auctions.getAuction(auctionId);
-        if (!auction.isLive() || auction.leadingBidderId() == null) {
+        var next = ProxyDuel.nextBid(auctions.getAuction(auctionId), proxyBids.findByAuction(auctionId));
+        if (next.isEmpty()) {
             return false;
         }
-        var minimum = auction.minimumNextBid();
-        var challenger = proxyBids.findByAuctionHighestFirst(auctionId).stream()
-                .filter(proxy -> !proxy.bidderId().equals(auction.leadingBidderId()))
-                .filter(proxy -> proxy.canPay(minimum))
-                .findFirst();
-        if (challenger.isEmpty()) {
-            return false;
-        }
-        var pending = Bid.automatic(challenger.get(), minimum);
-        bids.save(pending);
-        return saga.proceed(pending).status() == BidStatus.ACCEPTED;
+        bids.save(next.get());
+        return saga.proceed(next.get()).status() == BidStatus.ACCEPTED;
     }
 }

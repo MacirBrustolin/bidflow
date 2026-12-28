@@ -7,5 +7,5 @@ import java.util.UUID;
 
 public interface ProxyBidJpaRepository extends JpaRepository<ProxyBidJpaEntity, ProxyBidId> {
 
-    List<ProxyBidJpaEntity> findByAuctionIdOrderByMaxAmountDesc(UUID auctionId);
+    List<ProxyBidJpaEntity> findByAuctionId(UUID auctionId);
 }
