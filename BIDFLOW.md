@@ -20,7 +20,7 @@ SELLER → POST /api/auctions/{id}/start
 BIDDER → POST /api/bids              → bid-service → Kafka bidflow.bid.events
                                               ↓
                          auction-service (updates current price)
-                         notification-service → WebSocket /topic/auctions.{id}
+                         notification-service → WebSocket /topic/auctions/{id}
 SELLER → POST /api/auctions/{id}/end → auction-service → AUCTION_ENDED event
 ```
 
@@ -80,3 +80,32 @@ Payments are created from `ORDER_CREATED` on `bidflow.auction.events`. Confirmin
 `PUT /api/auctions/{id}` — edit draft auctions (title, description, starting price, min increment, scheduled end).
 
 List filters: `GET /api/auctions?status=LIVE`, `GET /api/auctions?sellerId={sub}` (My auctions).
+
+## Local access (Docker Compose)
+
+| What                              | Address                                           |
+|-----------------------------------|---------------------------------------------------|
+| Frontend                          | http://localhost:4200                             |
+| API gateway                       | http://localhost:8085                             |
+| Keycloak (admin console)          | http://localhost:8080, user `admin` / `admin`     |
+| Postgres                          | `localhost:5432`, user `keycloak` / `keycloak-password` |
+| Kafka, from your machine          | `localhost:9092`                                  |
+| Kafka, from another container     | `kafka:29092`                                     |
+
+### Test users
+
+All of them use the password `password`.
+
+| User      | Role     | Can                                  |
+|-----------|----------|--------------------------------------|
+| `seller1` | `SELLER` | Create, start and end auctions       |
+| `bidder1` | `BIDDER` | Place bids and pay                   |
+| `admin1`  | `ADMIN`  | Everything                           |
+
+To get a token without the frontend, go through its `/auth` path, so that the token issuer matches the one the services
+expect:
+
+```bash
+curl -s http://localhost:4200/auth/realms/bidflow/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=bidflow-web -d username=seller1 -d password=password
+```
