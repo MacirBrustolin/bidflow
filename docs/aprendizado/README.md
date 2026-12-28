@@ -16,8 +16,8 @@ Cada passo de evolução do BidFlow tem um texto curto: o problema, as opções,
 4. Arquitetura hexagonal e saga no lance, em partes:
    1. [Arquitetura hexagonal](04-1-arquitetura-hexagonal.md): núcleo, portas, adaptadores e um teste que protege o desenho.
    2. [A saga do lance](04-2-saga-do-lance.md): dois bancos, lance pendente e repetição segura.
+   3. [A disputa de lances automáticos](04-3-disputa-automatica.md): calcular o resultado no domínio e testar por propriedades.
 
 Próximos passos planejados:
 
-4. A disputa de lances automáticos (parte 3)
 5. Redis e múltiplas réplicas
