@@ -5,10 +5,11 @@ Cada passo de evolução do BidFlow tem um texto curto: o problema, as opções,
 1. [Base confiável](01-base-confiavel.md): o cluster Kind, probes, volumes, operadores e CI.
 2. Kafka à prova de falhas, em partes:
    1. [O consumidor travado](02-1-consumidor-travado.md): novas tentativas, DLT e mensagens com erro.
+   2. [O evento repetido](02-2-evento-repetido.md): entrega *at-least-once* e consumidor idempotente.
 
 Próximos passos planejados:
 
-2. Kafka à prova de falhas: evento repetido, ordem dos eventos e rastreamento
+2. Kafka à prova de falhas: ordem dos eventos e rastreamento
 3. Segurança e concorrência
 4. Arquitetura hexagonal e saga no lance
 5. Redis e múltiplas réplicas
