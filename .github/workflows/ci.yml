@@ -202,6 +202,42 @@ jobs:
           kubectl scale deployment/redis -n bidflow --replicas=1
           kubectl rollout status deployment/redis -n bidflow --timeout=60s
           kill "$forward_a" "$forward_b"
+      - name: O aviso na tela chega por qualquer réplica, e o serviço funciona sem o Redis
+        run: |
+          mapfile -t pods < <(kubectl get pods -n bidflow -l app=notification-service --field-selector=status.phase=Running -o name)
+          printf '%s\n' "${pods[@]}"; [ "${#pods[@]}" = 2 ]
+          kubectl port-forward -n bidflow "${pods[0]}" 9001:8080 > /dev/null & forward_a=$!
+          kubectl port-forward -n bidflow "${pods[1]}" 9002:8080 > /dev/null & forward_b=$!
+          for port in 9001 9002; do curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null "http://localhost:$port/actuator/health"; done
+          # O Redis parou no passo anterior, e cada réplica volta a ouvir o canal sozinha em até 30 s
+          wait_listeners() {
+            for _ in $(seq 1 30); do
+              listeners="$(kubectl exec -n bidflow deployment/redis -- redis-cli pubsub numsub notification-service:live | tail -1)"
+              [ "$listeners" = 2 ] && break; sleep 2
+            done
+            echo "réplicas ouvindo: $listeners"; [ "$listeners" = 2 ]
+          }
+          # listen_both: bidder1 conectado nos dois pods durante uma venda. Mostra quantos avisos de vitória cada pod entregou
+          listen_both() {
+            local a b
+            WS_URL=http://localhost:9001 ./scripts/ws-listen.sh bidder1 /user/queue/notifications 40 > a.txt & a=$!
+            WS_URL=http://localhost:9002 ./scripts/ws-listen.sh bidder1 /user/queue/notifications 40 > b.txt & b=$!
+            sleep 3; ./scripts/smoke-test.sh > smoke.txt || { cat smoke.txt; return 1; }
+            wait "$a" "$b"
+            wins_a="$(grep -o '"type":"AUCTION_WON"' a.txt | wc -l)"; wins_b="$(grep -o '"type":"AUCTION_WON"' b.txt | wc -l)"
+            echo "avisos de vitória: $wins_a em um pod, $wins_b no outro"
+          }
+          wait_listeners
+          listen_both; [ "$wins_a" = 1 ] && [ "$wins_b" = 1 ]
+
+          kubectl scale deployment/redis -n bidflow --replicas=0
+          kubectl wait --for=delete pod -n bidflow -l app=redis --timeout=60s
+          # Sem o Redis, só avisa o pod que leu o evento do Kafka
+          listen_both; [ "$((wins_a + wins_b))" = 1 ]
+          kubectl scale deployment/redis -n bidflow --replicas=1
+          kubectl rollout status deployment/redis -n bidflow --timeout=60s
+          wait_listeners
+          kill "$forward_a" "$forward_b"
       - name: Um lance sem resposta do leilão é terminado depois
         run: |
           sql() { kubectl exec -n bidflow deployment/postgres -- psql -U keycloak -d "$1" -qtAc "$2"; }

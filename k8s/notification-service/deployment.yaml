@@ -4,7 +4,8 @@ metadata:
   name: notification-service
   namespace: bidflow
 spec:
-  replicas: 1
+  # O aviso chega a uma réplica pelo Kafka e às outras pelo Redis (docs/aprendizado/05-2-websocket-com-replicas.md)
+  replicas: 2
   selector:
     matchLabels:
       app: notification-service
@@ -24,6 +25,8 @@ spec:
               value: http://config-server:8888
             - name: KAFKA_BOOTSTRAP
               value: kafka-cluster-kafka-bootstrap.kafka.svc:9092
+            - name: REDIS_HOST
+              value: redis
             - name: KEYCLOAK_ISSUER_URI
               value: http://keycloak:8080/realms/bidflow
             - name: SPRING_DATASOURCE_URL
