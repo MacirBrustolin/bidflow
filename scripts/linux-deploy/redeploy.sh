@@ -28,6 +28,9 @@ for service in "$@"; do
   kind load docker-image "$image" --name bidflow
   if [ "$service" = config-server ]; then
     kubectl apply -k "$ROOT_DIR/k8s/config-server"
+  else
+    # Leva também o que mudou nos manifestos, como o número de réplicas.
+    kubectl apply -f "$ROOT_DIR/k8s/$service" -n bidflow
   fi
   # 3. A tag não mudou, então o Kubernetes não percebe a diferença. O restart cria pods novos.
   kubectl rollout restart "deployment/$service" -n bidflow

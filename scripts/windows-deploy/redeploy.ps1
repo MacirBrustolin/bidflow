@@ -28,8 +28,11 @@ foreach ($service in $Services) {
 
     if ($service -eq "config-server") {
         kubectl apply -k (Join-Path $root "k8s/config-server")
-        Assert-Success "kubectl apply"
+    } else {
+        # Leva também o que mudou nos manifestos, como o número de réplicas.
+        kubectl apply -f (Join-Path $root "k8s/$service") -n bidflow
     }
+    Assert-Success "kubectl apply"
 
     # 3. A tag não mudou, então o Kubernetes não percebe a diferença. O restart cria pods novos.
     kubectl rollout restart "deployment/$service" -n bidflow

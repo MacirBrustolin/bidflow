@@ -4,7 +4,7 @@ metadata:
   name: bid-service
   namespace: bidflow
 spec:
-  replicas: 1
+  replicas: 2
   selector:
     matchLabels:
       app: bid-service
@@ -45,6 +45,8 @@ spec:
                 secretKeyRef:
                   name: bid-service-secret
                   key: KEYCLOAK_CLIENT_SECRET
+            - name: REDIS_HOST
+              value: redis
             - name: AUCTION_SERVICE_URL
               value: http://auction-service:8080
           readinessProbe:

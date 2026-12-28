@@ -68,6 +68,11 @@ kubectl apply -f (Join-Path $k8sDir "postgres\deployment.yaml") -n bidflow
 kubectl apply -f (Join-Path $k8sDir "postgres\service.yaml") -n bidflow
 kubectl wait --for=condition=available --timeout=300s deployment/postgres -n bidflow
 
+# Deploy Redis
+Write-Host "Deploying Redis..." -ForegroundColor Yellow
+kubectl apply -f (Join-Path $k8sDir "redis") -n bidflow
+kubectl rollout status deployment/redis -n bidflow --timeout=180s
+
 # Deploy Keycloak
 Write-Host "Deploying Keycloak..." -ForegroundColor Yellow
 kubectl apply -f (Join-Path $k8sDir "keycloak\secret.yaml") -n bidflow

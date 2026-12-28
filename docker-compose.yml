@@ -1,6 +1,6 @@
 # Alternativa leve ao Kind, que é o ambiente principal do projeto (veja o README).
 #
-#   docker compose up -d --wait                          -> infraestrutura (Postgres, Kafka, Keycloak)
+#   docker compose up -d --wait                          -> infraestrutura (Postgres, Redis, Kafka, Keycloak)
 #   docker compose --profile apps up -d --build --wait   -> infraestrutura + serviços + frontend
 #
 # As configurações vêm dos mesmos arquivos usados no Kubernetes (pasta k8s/).
@@ -40,6 +40,16 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  redis:
+    image: redis:8.2-alpine
+    # Contadores temporários: não precisam de disco.
+    command: ["--save", "", "--appendonly", "no", "--maxmemory", "64mb"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   kafka:
     image: apache/kafka:4.1.2
@@ -191,6 +201,8 @@ services:
       BID_SERVICE_CLIENT_SECRET: bid-service-secret
     depends_on:
       <<: *spring-depends-on
+      redis:
+        condition: service_healthy
       keycloak-init:
         condition: service_completed_successfully
 
