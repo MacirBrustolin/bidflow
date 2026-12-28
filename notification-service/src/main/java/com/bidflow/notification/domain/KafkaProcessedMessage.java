@@ -15,8 +15,8 @@ import java.util.UUID;
 @Table(
         name = "kafka_processed_messages",
         uniqueConstraints = @UniqueConstraint(
-                name = "uk_kafka_processed_offset",
-                columnNames = {"consumer_group", "topic", "topic_partition", "record_offset"}
+                name = "uk_kafka_processed_event",
+                columnNames = {"consumer_group", "event_id"}
         )
 )
 public class KafkaProcessedMessage {
@@ -28,6 +28,10 @@ public class KafkaProcessedMessage {
     @Column(name = "consumer_group", nullable = false)
     private String consumerGroup;
 
+    @Column(name = "event_id", nullable = false)
+    private String eventId;
+
+    // A posição no tópico fica só para investigação
     @Column(nullable = false)
     private String topic;
 
@@ -43,8 +47,9 @@ public class KafkaProcessedMessage {
     protected KafkaProcessedMessage() {
     }
 
-    public KafkaProcessedMessage(String consumerGroup, String topic, int topicPartition, long recordOffset) {
+    public KafkaProcessedMessage(String consumerGroup, String eventId, String topic, int topicPartition, long recordOffset) {
         this.consumerGroup = consumerGroup;
+        this.eventId = eventId;
         this.topic = topic;
         this.topicPartition = topicPartition;
         this.recordOffset = recordOffset;

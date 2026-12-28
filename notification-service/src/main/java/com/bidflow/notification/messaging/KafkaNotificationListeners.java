@@ -4,6 +4,7 @@ import com.bidflow.notification.service.NotificationDispatchService;
 import com.bidflow.notification.websocket.AuctionNotificationBroadcaster;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.listener.adapter.ConsumerRecordMetadata;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
@@ -31,8 +32,12 @@ public class KafkaNotificationListeners {
             topics = "${bidflow.kafka.topics.bid-events}",
             groupId = BID_CONSUMER_GROUP
     )
-    public void onBidPlaced(@Payload BidPlacedEvent event, ConsumerRecordMetadata metadata) {
-        idempotency.processOnce(BID_CONSUMER_GROUP, metadata, () -> {
+    public void onBidPlaced(
+            @Payload BidPlacedEvent event,
+            @Header(name = KafkaConsumerIdempotency.EVENT_ID_HEADER, required = false) String eventId,
+            ConsumerRecordMetadata metadata
+    ) {
+        idempotency.processOnce(BID_CONSUMER_GROUP, eventId, metadata, () -> {
             broadcaster.broadcast(event.auctionId(), "BID_PLACED", event);
             dispatchService.onBidPlaced(event);
         });
@@ -42,8 +47,12 @@ public class KafkaNotificationListeners {
             topics = "${bidflow.kafka.topics.auction-events}",
             groupId = AUCTION_CONSUMER_GROUP
     )
-    public void onAuctionEvent(@Payload AuctionEvent event, ConsumerRecordMetadata metadata) {
-        idempotency.processOnce(AUCTION_CONSUMER_GROUP, metadata, () -> {
+    public void onAuctionEvent(
+            @Payload AuctionEvent event,
+            @Header(name = KafkaConsumerIdempotency.EVENT_ID_HEADER, required = false) String eventId,
+            ConsumerRecordMetadata metadata
+    ) {
+        idempotency.processOnce(AUCTION_CONSUMER_GROUP, eventId, metadata, () -> {
             var type = switch (event.eventType()) {
                 case "AUCTION_STARTED" -> "AUCTION_STARTED";
                 case "AUCTION_ENDED" -> "AUCTION_ENDED";

@@ -1,6 +1,7 @@
 package com.bidflow.notification.config;
 
 import com.bidflow.notification.messaging.AuctionEvent;
+import com.bidflow.notification.messaging.KafkaConsumerIdempotency;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -19,9 +20,11 @@ import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.test.annotation.DirtiesContext;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
@@ -43,7 +46,7 @@ import static org.awaitility.Awaitility.await;
         "bidflow.kafka.listener.retry-interval-ms=50",
         "bidflow.kafka.listener.max-retries=2"
 })
-@EmbeddedKafka(partitions = 1, topics = {"falha", "falha.DLT", "invalido", "invalido.DLT"})
+@EmbeddedKafka(partitions = 1, topics = {"falha", "falha.DLT", "invalido", "invalido.DLT", "com-id"})
 @DirtiesContext
 class KafkaErrorHandlingTest {
 
@@ -80,11 +83,25 @@ class KafkaErrorHandlingTest {
         assertThat(readOne("invalido.DLT").value()).isEqualTo("{isto não é json");
     }
 
+    @Test
+    void oIdDoEventoChegaAoListenerComoTexto() {
+        var record = new ProducerRecord<>("com-id", "chave", "{\"auctionId\":\"%s\"}".formatted(UUID.randomUUID()));
+        record.headers().add("event-id", "abc-123".getBytes(StandardCharsets.UTF_8));
+
+        send(record);
+
+        await().atMost(Duration.ofSeconds(15)).until(() -> listener.eventIds.contains("abc-123"));
+    }
+
     private void send(String topic, String value) {
+        send(new ProducerRecord<>(topic, "chave", value));
+    }
+
+    private void send(ProducerRecord<String, String> record) {
         var factory = new DefaultKafkaProducerFactory<>(
                 KafkaTestUtils.producerProps(broker), new StringSerializer(), new StringSerializer());
         try (var producer = factory.createProducer()) {
-            producer.send(new ProducerRecord<>(topic, "chave", value));
+            producer.send(record);
         } finally {
             factory.destroy();
         }
@@ -114,9 +131,16 @@ class KafkaErrorHandlingTest {
     static class TestListener {
 
         final List<UUID> received = new CopyOnWriteArrayList<>();
+        final List<String> eventIds = new CopyOnWriteArrayList<>();
 
-        @KafkaListener(topics = {"falha", "invalido"}, groupId = "teste")
-        void on(@Payload AuctionEvent event) {
+        @KafkaListener(topics = {"falha", "invalido", "com-id"}, groupId = "teste")
+        void on(
+                @Header(name = KafkaConsumerIdempotency.EVENT_ID_HEADER, required = false) String eventId,
+                @Payload AuctionEvent event
+        ) {
+            if (eventId != null) {
+                eventIds.add(eventId);
+            }
             received.add(event.auctionId());
             if (BROKEN.equals(event.auctionId())) {
                 throw new IllegalStateException("falha de propósito");

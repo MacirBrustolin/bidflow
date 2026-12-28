@@ -3,6 +3,7 @@ package com.bidflow.bid.outbox;
 import com.bidflow.bid.messaging.BidPlacedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,10 +12,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
 @Component
 public class OutboxRelay {
+
+    public static final String EVENT_ID_HEADER = "event-id";
 
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
 
@@ -50,8 +54,10 @@ public class OutboxRelay {
                     continue;
                 }
                 var event = objectMapper.readValue(message.getPayload(), BidPlacedEvent.class);
-                kafkaTemplate.send(message.getTopic(), message.getMessageKey(), event)
-                        .get(sendTimeoutMs, TimeUnit.MILLISECONDS);
+                var record = new ProducerRecord<>(message.getTopic(), message.getMessageKey(), event);
+                // O id da linha não muda se o envio se repetir, e é por ele que o consumidor reconhece a repetição
+                record.headers().add(EVENT_ID_HEADER, message.getId().toString().getBytes(StandardCharsets.UTF_8));
+                kafkaTemplate.send(record).get(sendTimeoutMs, TimeUnit.MILLISECONDS);
                 message.markPublished();
                 meterRegistry.counter("bidflow.outbox.publish", "result", "success").increment();
             } catch (Exception ex) {

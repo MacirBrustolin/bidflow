@@ -5,6 +5,7 @@ import com.bidflow.auction.service.AuctionService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.listener.adapter.ConsumerRecordMetadata;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
@@ -26,8 +27,12 @@ public class BidEventListener {
             topics = "${bidflow.kafka.topics.bid-events}",
             groupId = CONSUMER_GROUP
     )
-    public void onBidPlaced(@Payload BidPlacedEvent event, ConsumerRecordMetadata metadata) {
-        idempotency.processOnce(CONSUMER_GROUP, metadata, () ->
+    public void onBidPlaced(
+            @Payload BidPlacedEvent event,
+            @Header(name = KafkaConsumerIdempotency.EVENT_ID_HEADER, required = false) String eventId,
+            ConsumerRecordMetadata metadata
+    ) {
+        idempotency.processOnce(CONSUMER_GROUP, eventId, metadata, () ->
                 auctionService.applyBidPriceUpdate(
                         event.auctionId(),
                         event.amount(),
