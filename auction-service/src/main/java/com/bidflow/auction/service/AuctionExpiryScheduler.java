@@ -18,7 +18,17 @@ public class AuctionExpiryScheduler {
 
     @Scheduled(fixedDelayString = "${bidflow.auction.expiry-check-ms:5000}")
     public void closeExpiredAuctions() {
-        int closed = auctionService.endExpiredAuctions();
+        // Uma transação por leilão: a trava dura pouco, e um erro não impede os outros de encerrar
+        int closed = 0;
+        for (var id : auctionService.expiredAuctionIds()) {
+            try {
+                if (auctionService.endExpired(id)) {
+                    closed++;
+                }
+            } catch (RuntimeException ex) {
+                log.error("Could not close expired auction {}", id, ex);
+            }
+        }
         if (closed > 0) {
             log.info("Scheduled close completed for {} auction(s)", closed);
         }

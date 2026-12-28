@@ -119,6 +119,14 @@ public class AuctionService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Auction not found"));
     }
 
+    /**
+     * Para quem vai alterar o leilão: ninguém mais o altera até o fim desta transação.
+     */
+    private Auction getRequiredForUpdate(UUID id) {
+        return auctionRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Auction not found"));
+    }
+
     @Transactional
     public Auction create(CreateAuctionRequest request, String sellerId, String sellerUsername) {
         var minIncrement = request.minBidIncrement() != null
@@ -149,7 +157,7 @@ public class AuctionService {
 
     @Transactional
     public Auction update(UUID id, UpdateAuctionRequest request, Jwt jwt) {
-        var auction = getRequired(id);
+        var auction = getRequiredForUpdate(id);
         assertCanManage(auction, jwt);
         if (auction.getStatus() != AuctionStatus.DRAFT) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only draft auctions can be edited");
@@ -183,7 +191,7 @@ public class AuctionService {
 
     @Transactional
     public Auction start(UUID id, Jwt jwt) {
-        var auction = getRequired(id);
+        var auction = getRequiredForUpdate(id);
         assertCanManage(auction, jwt);
         auction.markLive();
         auction = auctionRepository.save(auction);
@@ -193,53 +201,48 @@ public class AuctionService {
 
     @Transactional
     public Auction end(UUID id, Jwt jwt, String authorizationHeader) {
-        var auction = getRequired(id);
+        // A chamada ao outro serviço vem antes da trava. Com a linha trancada, todos os lances esperariam a resposta.
+        var highestBid = bidClient.findLeader(id, authorizationHeader).orElse(null);
+        var auction = getRequiredForUpdate(id);
         assertCanManage(auction, jwt);
-        resolveWinnerFromBids(auction, authorizationHeader);
-        return finishEnding(auction, authorizationHeader);
+        return finishEnding(auction, highestBid);
     }
 
+    @Transactional(readOnly = true)
+    public List<UUID> expiredAuctionIds() {
+        return auctionRepository.findIdsByStatusAndEndsAtBefore(AuctionStatus.LIVE, Instant.now());
+    }
+
+    /**
+     * @return false se, entre a busca e a trava, o leilão já foi encerrado ou ganhou mais tempo com um lance
+     */
     @Transactional
-    public int endExpiredAuctions() {
-        var expired = auctionRepository.findByStatusAndEndsAtBefore(AuctionStatus.LIVE, Instant.now());
-        for (var auction : expired) {
-            endExpired(auction.getId());
+    public boolean endExpired(UUID id) {
+        var auction = getRequiredForUpdate(id);
+        if (auction.getStatus() != AuctionStatus.LIVE || !auction.isPastDeadline(Instant.now())) {
+            return false;
         }
-        return expired.size();
+        finishEnding(auction, null);
+        log.info("Auto-ended auction {} at scheduled endsAt {}", id, auction.getEndsAt());
+        return true;
     }
 
-    @Transactional
-    public Auction endExpired(UUID id) {
-        var auction = getRequired(id);
-        if (auction.getStatus() != AuctionStatus.LIVE) {
-            return auction;
-        }
-        if (auction.getEndsAt() == null || !auction.getEndsAt().isBefore(Instant.now())) {
-            return auction;
-        }
-        resolveWinnerFromBids(auction, null);
-        var ended = finishEnding(auction, null);
-        log.info("Auto-ended auction {} at scheduled endsAt {}", id, ended.getEndsAt());
-        return ended;
-    }
-
-    private Auction finishEnding(Auction auction, String authorizationHeader) {
+    /**
+     * O vencedor e o preço são os do leilão. O lance que veio do bid-service só completa com o id e o nome, e só se for
+     * mesmo o vencedor: um lance maior pode ter sido aceito depois da consulta.
+     */
+    private Auction finishEnding(Auction auction, LeaderBid highestBid) {
         auction.markEnded();
+        String winnerUsername = null;
+        if (highestBid != null && auction.isWonBy(highestBid.bidderId(), highestBid.amount())) {
+            auction.setWinningBidId(highestBid.id());
+            winnerUsername = highestBid.bidderUsername();
+        }
         auction.applyReserveOutcome();
         var saved = auctionRepository.save(auction);
-        var winnerUsername = resolveWinnerUsername(saved, authorizationHeader);
         eventPublisher.publish(saved, AuctionEventType.AUCTION_ENDED, winnerUsername, null);
         orderService.createFromEndedAuction(saved, winnerUsername);
         return saved;
-    }
-
-    private String resolveWinnerUsername(Auction auction, String authorizationHeader) {
-        if (authorizationHeader == null || authorizationHeader.isBlank()) {
-            return null;
-        }
-        return bidClient.findLeader(auction.getId(), authorizationHeader)
-                .map(LeaderBid::bidderUsername)
-                .orElse(null);
     }
 
     private Pageable withSort(Pageable pageable, AuctionSort sort) {
@@ -258,11 +261,11 @@ public class AuctionService {
 
     @Transactional
     public Auction acceptBid(UUID auctionId, BigDecimal amount, String bidderId) {
-        var auction = getRequired(auctionId);
+        var auction = getRequiredForUpdate(auctionId);
         if (auction.isOwnedBy(bidderId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller cannot bid on own auction");
         }
-        if (auction.getStatus() == AuctionStatus.ENDED) {
+        if (auction.getStatus() == AuctionStatus.ENDED || auction.isPastDeadline(Instant.now())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Auction has ended");
         }
         if (auction.getStatus() != AuctionStatus.LIVE) {
@@ -277,19 +280,15 @@ public class AuctionService {
             );
         }
 
-        int updated = auctionRepository.updatePriceIfHigher(auctionId, amount, bidderId, AuctionStatus.LIVE);
-        if (updated > 0) {
-            return finalizeAcceptedBid(auctionId);
-        }
-
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "Bid could not be accepted, try again");
+        auction.acceptBid(amount, bidderId);
+        return finalizeAcceptedBid(auction);
     }
 
     @Transactional
     public void applyBidPriceUpdate(UUID auctionId, BigDecimal amount, String bidderId) {
         int updated = auctionRepository.updatePriceIfHigher(auctionId, amount, bidderId, AuctionStatus.LIVE);
         if (updated > 0) {
-            finalizeAcceptedBid(auctionId);
+            finalizeAcceptedBid(getRequired(auctionId));
             return;
         }
 
@@ -307,8 +306,7 @@ public class AuctionService {
         }
     }
 
-    private Auction finalizeAcceptedBid(UUID auctionId) {
-        var auction = getRequired(auctionId);
+    private Auction finalizeAcceptedBid(Auction auction) {
         var extended = maybeExtendEndsAt(auction);
         eventPublisher.publish(auction, AuctionEventType.AUCTION_PRICE_UPDATED);
         if (extended) {
@@ -340,32 +338,22 @@ public class AuctionService {
         return true;
     }
 
-    private void resolveWinnerFromBids(Auction auction, String authorizationHeader) {
-        if (authorizationHeader == null || authorizationHeader.isBlank()) {
-            return;
-        }
-        bidClient.findLeader(auction.getId(), authorizationHeader).ifPresent(leader -> {
-            auction.recordWinningBid(leader.id(), leader.bidderId());
-            if (leader.amount().compareTo(auction.getCurrentPrice()) > 0) {
-                auction.setCurrentPrice(leader.amount());
-            }
-        });
+    @Transactional(readOnly = true)
+    public List<UUID> endingSoonAuctionIds() {
+        var now = Instant.now();
+        return auctionRepository.findIdsToNotifyEndingSoon(AuctionStatus.LIVE, now, now.plus(Duration.ofMinutes(15)));
     }
 
     @Transactional
-    public int notifyEndingSoon() {
-        var threshold = Instant.now().plus(java.time.Duration.ofMinutes(15));
-        var now = Instant.now();
-        var candidates = auctionRepository.findByStatusAndEndsAtBefore(AuctionStatus.LIVE, threshold).stream()
-                .filter(a -> a.getEndsAt() != null && a.getEndsAt().isAfter(now))
-                .filter(a -> !a.isEndingSoonNotified())
-                .toList();
-        for (var auction : candidates) {
-            auction.setEndingSoonNotified(true);
-            auctionRepository.save(auction);
-            eventPublisher.publish(auction, AuctionEventType.AUCTION_ENDING_SOON);
+    public boolean notifyEndingSoon(UUID id) {
+        var auction = getRequiredForUpdate(id);
+        if (auction.getStatus() != AuctionStatus.LIVE || auction.isEndingSoonNotified()) {
+            return false;
         }
-        return candidates.size();
+        auction.setEndingSoonNotified(true);
+        auctionRepository.save(auction);
+        eventPublisher.publish(auction, AuctionEventType.AUCTION_ENDING_SOON);
+        return true;
     }
 
     private void assertCanManage(Auction auction, Jwt jwt) {

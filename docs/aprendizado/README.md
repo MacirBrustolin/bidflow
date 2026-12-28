@@ -10,6 +10,7 @@ Cada passo de evolução do BidFlow tem um texto curto: o problema, as opções,
    4. [Seguir uma requisição](02-4-seguir-uma-requisicao.md): id de correlação do navegador ao último consumidor.
 3. Segurança e concorrência, em partes:
    1. [A identidade de um serviço](03-1-identidade-do-servico.md): client credentials, papéis, Secret e Job.
+   2. [Lances simultâneos](03-2-lances-simultaneos.md): atualização perdida e trava de linha no banco.
 
 Próximos passos planejados:
 

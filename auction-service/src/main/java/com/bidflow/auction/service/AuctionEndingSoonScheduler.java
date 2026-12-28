@@ -18,7 +18,16 @@ public class AuctionEndingSoonScheduler {
 
     @Scheduled(fixedDelayString = "${bidflow.auction.ending-soon.poll-ms:60000}")
     public void poll() {
-        int count = auctionService.notifyEndingSoon();
+        int count = 0;
+        for (var id : auctionService.endingSoonAuctionIds()) {
+            try {
+                if (auctionService.notifyEndingSoon(id)) {
+                    count++;
+                }
+            } catch (RuntimeException ex) {
+                log.error("Could not notify that auction {} is ending soon", id, ex);
+            }
+        }
         if (count > 0) {
             log.info("Published {} ending-soon notifications", count);
         }

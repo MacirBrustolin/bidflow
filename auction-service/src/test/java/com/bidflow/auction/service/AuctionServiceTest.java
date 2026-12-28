@@ -63,42 +63,41 @@ class AuctionServiceTest {
 
     @Test
     void acceptBid_rejectsSellerSelfBid() {
-        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(liveAuction));
+        when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(liveAuction));
 
         assertThatThrownBy(() -> auctionService.acceptBid(auctionId, new BigDecimal("20.00"), "seller-1"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Seller cannot bid");
 
-        verify(auctionRepository, never()).updatePriceIfHigher(any(), any(), any(), any());
+        assertThat(liveAuction.getCurrentPrice()).isEqualByComparingTo("10.00");
     }
 
     @Test
     void acceptBid_rejectsBelowMinimumIncrement() {
-        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(liveAuction));
+        when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(liveAuction));
 
         assertThatThrownBy(() -> auctionService.acceptBid(auctionId, new BigDecimal("10.50"), "bidder-1"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("at least");
 
-        verify(auctionRepository, never()).updatePriceIfHigher(any(), any(), any(), any());
+        assertThat(liveAuction.getCurrentPrice()).isEqualByComparingTo("10.00");
     }
 
     @Test
     void acceptBid_publishesWhenPriceUpdated() {
-        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(liveAuction));
-        when(auctionRepository.updatePriceIfHigher(auctionId, new BigDecimal("20.00"), "bidder-1", AuctionStatus.LIVE)).thenReturn(1);
+        when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(liveAuction));
 
         var result = auctionService.acceptBid(auctionId, new BigDecimal("20.00"), "bidder-1");
 
-        assertThat(result).isNotNull();
+        assertThat(result.getCurrentPrice()).isEqualByComparingTo("20.00");
+        assertThat(result.getLeadingBidderId()).isEqualTo("bidder-1");
         verify(eventPublisher).publish(liveAuction, AuctionEventType.AUCTION_PRICE_UPDATED);
     }
 
     @Test
     void acceptBid_extendsEndsAtWhenBidInAntiSnipeWindow() {
         liveAuction.setEndsAt(java.time.Instant.now().plusSeconds(10));
-        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(liveAuction));
-        when(auctionRepository.updatePriceIfHigher(auctionId, new BigDecimal("20.00"), "bidder-1", AuctionStatus.LIVE)).thenReturn(1);
+        when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(liveAuction));
 
         auctionService.acceptBid(auctionId, new BigDecimal("20.00"), "bidder-1");
 

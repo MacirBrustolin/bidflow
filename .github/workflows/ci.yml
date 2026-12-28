@@ -151,6 +151,16 @@ jobs:
           api "$admin" /bids -d "{\"auctionId\":\"$auction\",\"amount\":200}" > /dev/null
           price="$(api "$bidder" "/auctions/$auction" | jq .currentPrice)"
           echo "preço: $price"; jq -en "$price == 210" > /dev/null
+      - name: De vários lances simultâneos, só um cabe
+        run: |
+          login() { curl -fsS http://app.local/auth/realms/bidflow/protocol/openid-connect/token -d grant_type=password -d client_id=bidflow-web -d "username=$1" -d password=password | jq -er .access_token; }
+          seller="$(login seller1)"; bidder="$(login bidder1)"
+          auction="$(curl -fsS http://app.local/api/auctions -H "Authorization: Bearer $seller" -H 'Content-Type: application/json' -d '{"title":"Corrida","startingPrice":100,"minBidIncrement":10}' | jq -er .id)"
+          curl -fsS -X POST "http://app.local/api/auctions/$auction/start" -H "Authorization: Bearer $seller" > /dev/null
+          # De 110 a 117: aceito o primeiro, o próximo precisaria ser de pelo menos 120
+          seq 110 117 | xargs -P 8 -I{} curl -s -o /dev/null -w '{} %{http_code}\n' http://app.local/api/bids \
+            -H "Authorization: Bearer $bidder" -H 'Content-Type: application/json' -d "{\"auctionId\":\"$auction\",\"amount\":{}}" | tee lances.txt
+          [ "$(grep -c ' 201$' lances.txt)" = 1 ] && [ "$(grep -c ' 409$' lances.txt)" = 7 ]
       - name: Sintaxe do deploy-all.ps1
         shell: pwsh
         run: |
