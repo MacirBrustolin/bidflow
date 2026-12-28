@@ -20,6 +20,8 @@ a lighter alternative.
 | 127.0.0.1 config.local    |
 | 127.0.0.1 conduktor.local |
 | 127.0.0.1 k8s.local       |
+| 127.0.0.1 grafana.local   |
+| 127.0.0.1 prometheus.local |
 
 2. Deploy everything. The script creates the cluster if it does not exist, and the first run takes several minutes:
    - **Windows (PowerShell):** `.\scripts\windows-deploy\deploy-all.ps1`
@@ -27,7 +29,9 @@ a lighter alternative.
 
 3. Open http://app.local. See [BIDFLOW.md](BIDFLOW.md) for the other addresses and the test users.
 
-4. Optional: `./scripts/smoke-test.sh` goes from login to a paid order (needs bash, curl and jq).
+4. Optional: `./k8s/monitoring/deploy.sh` (or `.\k8s\monitoring\deploy.ps1`) installs Prometheus and Grafana, with a BidFlow dashboard.
+
+5. Optional: `./scripts/smoke-test.sh` goes from login to a paid order (needs bash, curl and jq).
 
 ### Day to day
 

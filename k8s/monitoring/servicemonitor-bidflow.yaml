@@ -1,75 +1,18 @@
+# Um só para todos os serviços: vale para todo Service com a etiqueta bidflow.io/metrics.
+# Cada pod atrás do Service vira um alvo separado.
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: auction-service
+  name: bidflow
   namespace: bidflow
-  labels:
-    release: prometheus
 spec:
   selector:
     matchLabels:
-      app: auction-service
-  namespaceSelector:
-    matchNames:
-      - bidflow
+      bidflow.io/metrics: "true"
+  # O valor da etiqueta "app" vira o "job" nas consultas
+  jobLabel: app
   endpoints:
-    - port: "8080"
+    # O NOME da porta no Service, não o número
+    - port: http
       path: /actuator/prometheus
-      interval: 30s
----
-apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
-metadata:
-  name: bid-service
-  namespace: bidflow
-  labels:
-    release: prometheus
-spec:
-  selector:
-    matchLabels:
-      app: bid-service
-  namespaceSelector:
-    matchNames:
-      - bidflow
-  endpoints:
-    - port: "8080"
-      path: /actuator/prometheus
-      interval: 30s
----
-apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
-metadata:
-  name: notification-service
-  namespace: bidflow
-  labels:
-    release: prometheus
-spec:
-  selector:
-    matchLabels:
-      app: notification-service
-  namespaceSelector:
-    matchNames:
-      - bidflow
-  endpoints:
-    - port: "8080"
-      path: /actuator/prometheus
-      interval: 30s
----
-apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
-metadata:
-  name: api-gateway
-  namespace: bidflow
-  labels:
-    release: prometheus
-spec:
-  selector:
-    matchLabels:
-      app: api-gateway
-  namespaceSelector:
-    matchNames:
-      - bidflow
-  endpoints:
-    - port: "8085"
-      path: /actuator/prometheus
-      interval: 30s
+      interval: 15s

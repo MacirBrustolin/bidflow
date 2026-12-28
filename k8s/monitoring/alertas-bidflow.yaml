@@ -1,0 +1,24 @@
+# Os limites são baixos de propósito, para você ver os alertas acontecerem no cluster de estudo.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: bidflow
+  namespace: bidflow
+spec:
+  groups:
+    - name: bidflow
+      rules:
+        - alert: ConsumidorKafkaAtrasado
+          expr: sum by (consumergroup, topic) (kafka_consumergroup_lag{topic=~"bidflow.*"}) > 5
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.consumergroup }} tem {{ $value }} mensagens sem ler em {{ $labels.topic }}"
+        - alert: PodSemMetricas
+          expr: up{namespace="bidflow"} == 0
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "O Prometheus não consegue ler {{ $labels.pod }}"

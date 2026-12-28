@@ -21,7 +21,4 @@ Cada passo de evolução do BidFlow tem um texto curto: o problema, as opções,
    1. [Um limite para todas as réplicas](05-1-limite-compartilhado.md): estado fora do pod, janela deslizante e o que fazer sem o Redis.
    2. [O aviso que não chega](05-2-websocket-com-replicas.md): conexões abertas, pub/sub e sessão fixa no Ingress.
    3. [Quando reiniciar um pod](05-3-quando-reiniciar-um-pod.md): startup, readiness e liveness, cada uma com a sua pergunta.
-
-Próximos passos planejados:
-
-5. Métricas do cluster (parte 4)
+   4. [Enxergar o cluster](05-4-metricas-do-cluster.md): como o Prometheus encontra os pods, atraso de consumidores e alertas.

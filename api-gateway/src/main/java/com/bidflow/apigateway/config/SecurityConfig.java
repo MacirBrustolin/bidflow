@@ -18,6 +18,8 @@ public class SecurityConfig {
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .authorizeExchange(auth ->
                         auth.pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                                // O Prometheus lê as métricas de dentro do cluster. O Ingress só leva /api e /ws para fora.
+                                .pathMatchers("/actuator/prometheus").permitAll()
                                 .pathMatchers("/actuator/health/**", "/**/actuator/health", "/**/actuator/info").permitAll()
                                 .pathMatchers("/*/actuator/**").hasAuthority("SCOPE_monitoring")
                                 .pathMatchers("/auth/**", "/ws/**").permitAll()

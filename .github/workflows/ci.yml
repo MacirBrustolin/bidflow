@@ -64,7 +64,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Hosts locais
-        run: echo "127.0.0.1 app.local api.local keycloak.local config.local conduktor.local k8s.local" | sudo tee -a /etc/hosts
+        run: echo "127.0.0.1 app.local api.local keycloak.local config.local conduktor.local k8s.local prometheus.local grafana.local" | sudo tee -a /etc/hosts
       - name: Portas já ocupadas no runner
         run: sudo ss -ltnp
       - name: Deploy completo
@@ -342,6 +342,45 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD/scripts/windows-deploy/deploy-all.ps1", [ref]$null, [ref]$errors) | Out-Null
           if ($errors) { $errors; exit 1 }
+      - name: O Prometheus lê todos os pods, e um consumidor travado gera um alerta
+        run: |
+          ./k8s/monitoring/deploy.sh
+          query() { curl -fsS http://prometheus.local/api/v1/query --data-urlencode "query=$1"; }
+          value() { query "$1" | jq -r '.data.result[0].value[1] // "0"'; }
+          # wait_for <consulta> <resultado> <tentativas de 5 s>
+          wait_for() {
+            local current
+            for _ in $(seq 1 "$3"); do current="$(value "$1" || true)"; [ "$current" = "$2" ] && break; sleep 5; done
+            echo "$1 = $current (esperado $2)"; [ "$current" = "$2" ]
+          }
+          # Cinco serviços, dois deles com duas réplicas
+          wait_for 'count(up{namespace="bidflow"} == 1)' 7 36
+          wait_for 'count(up{namespace="kafka"} == 1)' 1 36
+          # Fora do cluster, as métricas não aparecem
+          for url in http://api.local/actuator/prometheus http://app.local/api/auctions/actuator/prometheus http://app.local/api/actuator/prometheus; do
+            status="$(curl -s -o /dev/null -w '%{http_code}' "$url")"; echo "$url: $status"; [ "$status" != 200 ]
+          done
+
+          # O notification-service não consegue gravar por 3 minutos, enquanto os lances continuam chegando
+          kubectl exec -n bidflow deployment/postgres -- psql -U keycloak -d notification -qc \
+            'begin; lock table kafka_processed_messages in access exclusive mode; select pg_sleep(180); commit' > /dev/null & lock=$!
+          login() { curl -fsS http://app.local/auth/realms/bidflow/protocol/openid-connect/token -d grant_type=password -d client_id=bidflow-web -d "username=$1" -d password=password | jq -er .access_token; }
+          api() { curl -fsS -H "Authorization: Bearer $1" -H 'Content-Type: application/json' "${@:3}" "http://app.local/api$2"; }
+          seller="$(login seller1)"; bidder="$(login bidder1)"
+          auction="$(api "$seller" /auctions -d '{"title":"Atraso","startingPrice":100,"minBidIncrement":10}' | jq -er .id)"
+          api "$seller" "/auctions/$auction/start" -X POST > /dev/null
+          for i in $(seq 1 12); do api "$bidder" /bids -d "{\"auctionId\":\"$auction\",\"amount\":$((100 + i * 20))}" > /dev/null; done
+          alert='count(ALERTS{alertname="ConsumidorKafkaAtrasado",alertstate="firing",consumergroup="notification-service-bids"})'
+          wait_for "$alert" 1 32
+          query 'sum by (consumergroup, topic) (kafka_consumergroup_lag{topic=~"bidflow.*"}) > 0' | jq -c '.data.result[] | [.metric.consumergroup, .metric.topic, .value[1]]'
+          wait "$lock"
+          wait_for "$alert" 0 24
+
+          # O painel existe, e todas as consultas dele têm dados
+          curl -fsS -u admin:prom-operator http://grafana.local/api/dashboards/uid/bidflow | jq -er .dashboard.title
+          jq -r '.panels[].targets[].expr' k8s/monitoring/dashboards/bidflow.json | while read -r expr; do
+            series="$(query "$expr" | jq '.data.result | length')"; echo "$series séries: $expr"; [ "$series" -gt 0 ]
+          done
       - name: Consumidores Kafka
         if: always()
         run: kubectl exec -n kafka kafka-cluster-broker-pool-0 -- bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --all-groups

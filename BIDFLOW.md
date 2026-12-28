@@ -90,6 +90,8 @@ List filters: `GET /api/auctions?status=LIVE`, `GET /api/auctions?sellerId={sub}
 | Keycloak (admin / admin) | http://keycloak.local                               | http://localhost:8080   |
 | Conduktor (Kafka UI)     | http://conduktor.local                              | not included            |
 | Headlamp (cluster UI)    | http://k8s.local                                    | not included            |
+| Grafana (admin / prom-operator) | http://grafana.local, after `k8s/monitoring/deploy.sh` | not included |
+| Prometheus               | http://prometheus.local, after `k8s/monitoring/deploy.sh` | not included      |
 | Postgres                 | `kubectl port-forward svc/postgres 5432:5432 -n bidflow` | `localhost:5432`   |
 | Kafka                    | `kafka-cluster-kafka-bootstrap.kafka.svc:9092`, inside the cluster | `localhost:9092` |
 

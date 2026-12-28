@@ -83,6 +83,16 @@ spec:
       transaction.state.log.min.isr: 2
       default.replication.factor: 3
       min.insync.replicas: 2
+  # Mede quantas mensagens cada grupo ainda não leu. Quem mede é um pod à parte, que funciona mesmo com o consumidor travado
+  kafkaExporter:
+    topicRegex: "bidflow.*"
+    groupRegex: ".*"
+    resources:
+      requests:
+        memory: 32Mi
+        cpu: 20m
+      limits:
+        memory: 128Mi
   entityOperator:
     topicOperator: { }
     userOperator: { }
