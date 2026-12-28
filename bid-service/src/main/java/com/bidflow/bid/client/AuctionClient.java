@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpRequestInterceptor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
@@ -18,11 +19,21 @@ import java.util.UUID;
 public class AuctionClient {
 
     private final RestClient restClient;
+    /**
+     * Para as rotas que só um serviço pode chamar: vai com o token do bid-service, e não com o do usuário.
+     */
+    private final RestClient internalRestClient;
 
-    public AuctionClient(@Value("${bidflow.auction-service.base-url}") String baseUrl) {
+    public AuctionClient(
+            @Value("${bidflow.auction-service.base-url}") String baseUrl,
+            OAuth2ClientHttpRequestInterceptor serviceTokenInterceptor
+    ) {
         this.restClient = RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestInterceptor(new CorrelationClientInterceptor())
+                .build();
+        this.internalRestClient = restClient.mutate()
+                .requestInterceptor(serviceTokenInterceptor)
                 .build();
     }
 
@@ -53,27 +64,10 @@ public class AuctionClient {
         }
     }
 
-    public AuctionSnapshot acceptBid(UUID auctionId, BigDecimal amount, String bearerToken) {
-        try {
-            return restClient.post()
-                    .uri("/auctions/{id}/accept-bid", auctionId)
-                    .header(HttpHeaders.AUTHORIZATION, bearerToken)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("amount", amount))
-                    .retrieve()
-                    .body(AuctionSnapshot.class);
-        } catch (RestClientResponseException ex) {
-            throw toResponseStatus(ex);
-        } catch (Exception ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to accept bid on auction", ex);
-        }
-    }
-
     public AuctionSnapshot getAuctionSystem(UUID auctionId) {
         try {
-            return restClient.get()
+            return internalRestClient.get()
                     .uri("/auctions/{id}/snapshot-system", auctionId)
-                    .header("X-Bidflow-Internal-Service", "bid-service")
                     .retrieve()
                     .body(AuctionSnapshot.class);
         } catch (RestClientResponseException ex) {
@@ -83,11 +77,10 @@ public class AuctionClient {
         }
     }
 
-    public AuctionSnapshot acceptBidSystem(UUID auctionId, BigDecimal amount, String bidderId) {
+    public AuctionSnapshot acceptBid(UUID auctionId, BigDecimal amount, String bidderId) {
         try {
-            return restClient.post()
-                    .uri("/auctions/{id}/accept-bid-system", auctionId)
-                    .header("X-Bidflow-Internal-Service", "bid-service")
+            return internalRestClient.post()
+                    .uri("/auctions/{id}/accept-bid", auctionId)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of("amount", amount, "bidderId", bidderId))
                     .retrieve()
@@ -95,7 +88,7 @@ public class AuctionClient {
         } catch (RestClientResponseException ex) {
             throw toResponseStatus(ex);
         } catch (Exception ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to accept system bid on auction", ex);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to accept bid on auction", ex);
         }
     }
 

@@ -95,7 +95,7 @@ class BidServiceTest {
         when(auctionClient.acceptBid(
                 auctionId,
                 request.amount(),
-                "Bearer token"
+                "bidder-1"
         )).thenReturn(
                 new AuctionClient.AuctionSnapshot(
                         auctionId,
@@ -125,7 +125,7 @@ class BidServiceTest {
         assertThat(result.bid().getBidderId()).isEqualTo("bidder-1");
 
         verify(auctionClient)
-                .acceptBid(auctionId, request.amount(), "Bearer token");
+                .acceptBid(auctionId, request.amount(), "bidder-1");
 
         verify(eventPublisher).publish(
                 any(Bid.class),

@@ -52,17 +52,11 @@ public class AuctionController {
         return toResponse(auction, jwt);
     }
 
+    /**
+     * Rota interna: o SecurityConfig só aceita a identidade de um serviço.
+     */
     @GetMapping("/{id}/snapshot-system")
-    public AuctionResponse getSnapshotSystem(
-            @PathVariable UUID id,
-            @RequestHeader(value = "X-Bidflow-Internal-Service", required = false) String internalService
-    ) {
-        if (!"bid-service".equals(internalService)) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.FORBIDDEN,
-                    "Internal snapshot only"
-            );
-        }
+    public AuctionResponse getSnapshotSystem(@PathVariable UUID id) {
         return AuctionResponse.from(auctionService.getRequired(id));
     }
 
@@ -105,29 +99,13 @@ public class AuctionController {
         );
     }
 
-    @PostMapping("/{id}/accept-bid-system")
-    public AuctionResponse acceptBidSystem(
-            @PathVariable UUID id,
-            @Valid @RequestBody SystemAcceptBidRequest request,
-            @RequestHeader(value = "X-Bidflow-Internal-Service", required = false) String internalService
-    ) {
-        if (!"bid-service".equals(internalService)) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.FORBIDDEN,
-                    "Internal bid acceptance only"
-            );
-        }
-        return AuctionResponse.from(auctionService.acceptBid(id, request.amount(), request.bidderId()));
-    }
-
+    /**
+     * Rota interna: o SecurityConfig só aceita a identidade de um serviço.
+     * O token é do bid-service, então o autor do lance vem no corpo.
+     */
     @PostMapping("/{id}/accept-bid")
-    @PreAuthorize("hasAnyRole('BIDDER', 'ADMIN')")
-    public AuctionResponse acceptBid(
-            @PathVariable UUID id,
-            @Valid @RequestBody AcceptBidRequest request,
-            @AuthenticationPrincipal Jwt jwt
-    ) {
-        return toResponse(auctionService.acceptBid(id, request.amount(), jwt.getSubject()), jwt);
+    public AuctionResponse acceptBid(@PathVariable UUID id, @Valid @RequestBody AcceptBidRequest request) {
+        return AuctionResponse.from(auctionService.acceptBid(id, request.amount(), request.bidderId()));
     }
 
     private AuctionPageResponse toPageResponse(org.springframework.data.domain.Page<Auction> page, Jwt jwt) {

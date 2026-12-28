@@ -146,7 +146,7 @@ public class BidService {
         var username = claimString(jwt, "preferred_username");
         var email = claimString(jwt, "email");
 
-        auctionClient.acceptBid(request.auctionId(), request.amount(), authorizationHeader);
+        auctionClient.acceptBid(request.auctionId(), request.amount(), bidderId);
 
         if (request.maxAmount() != null) {
             upsertProxyBid(request.auctionId(), bidderId, request.maxAmount());
@@ -174,7 +174,7 @@ public class BidService {
             String previousLeaderId,
             String previousLeaderUsername
     ) {
-        auctionClient.acceptBidSystem(auctionId, amount, bidderId);
+        auctionClient.acceptBid(auctionId, amount, bidderId);
         var bid = bidRepository.save(new Bid(auctionId, bidderId, amount, null, true));
         eventPublisher.publish(bid, previousLeaderId, previousLeaderUsername, auctionTitle, null);
         return bid;
