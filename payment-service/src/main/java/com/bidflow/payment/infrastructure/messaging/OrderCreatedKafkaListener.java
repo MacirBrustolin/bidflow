@@ -2,10 +2,11 @@ package com.bidflow.payment.infrastructure.messaging;
 
 import com.bidflow.payment.application.dto.CreatePaymentCommand;
 import com.bidflow.payment.application.port.in.CreatePaymentFromOrderUseCase;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.listener.adapter.ConsumerRecordMetadata;
+import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -28,12 +29,10 @@ public class OrderCreatedKafkaListener {
 
     @KafkaListener(
             topics = "${bidflow.kafka.topics.auction-events}",
-            groupId = CONSUMER_GROUP,
-            containerFactory = "auctionEventKafkaListenerContainerFactory"
+            groupId = CONSUMER_GROUP
     )
-    public void onAuctionEvent(ConsumerRecord<String, AuctionOrderCreatedEvent> record) {
-        idempotency.processOnce(CONSUMER_GROUP, record, () -> {
-            var event = record.value();
+    public void onAuctionEvent(@Payload AuctionOrderCreatedEvent event, ConsumerRecordMetadata metadata) {
+        idempotency.processOnce(CONSUMER_GROUP, metadata, () -> {
             if (!"ORDER_CREATED".equals(event.eventType())) {
                 return;
             }

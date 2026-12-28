@@ -2,8 +2,9 @@ package com.bidflow.notification.messaging;
 
 import com.bidflow.notification.service.NotificationDispatchService;
 import com.bidflow.notification.websocket.AuctionNotificationBroadcaster;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.listener.adapter.ConsumerRecordMetadata;
+import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -28,12 +29,10 @@ public class KafkaNotificationListeners {
 
     @KafkaListener(
             topics = "${bidflow.kafka.topics.bid-events}",
-            groupId = BID_CONSUMER_GROUP,
-            containerFactory = "bidKafkaListenerContainerFactory"
+            groupId = BID_CONSUMER_GROUP
     )
-    public void onBidPlaced(ConsumerRecord<String, BidPlacedEvent> record) {
-        idempotency.processOnce(BID_CONSUMER_GROUP, record, () -> {
-            var event = record.value();
+    public void onBidPlaced(@Payload BidPlacedEvent event, ConsumerRecordMetadata metadata) {
+        idempotency.processOnce(BID_CONSUMER_GROUP, metadata, () -> {
             broadcaster.broadcast(event.auctionId(), "BID_PLACED", event);
             dispatchService.onBidPlaced(event);
         });
@@ -41,12 +40,10 @@ public class KafkaNotificationListeners {
 
     @KafkaListener(
             topics = "${bidflow.kafka.topics.auction-events}",
-            groupId = AUCTION_CONSUMER_GROUP,
-            containerFactory = "auctionKafkaListenerContainerFactory"
+            groupId = AUCTION_CONSUMER_GROUP
     )
-    public void onAuctionEvent(ConsumerRecord<String, AuctionEvent> record) {
-        idempotency.processOnce(AUCTION_CONSUMER_GROUP, record, () -> {
-            var event = record.value();
+    public void onAuctionEvent(@Payload AuctionEvent event, ConsumerRecordMetadata metadata) {
+        idempotency.processOnce(AUCTION_CONSUMER_GROUP, metadata, () -> {
             var type = switch (event.eventType()) {
                 case "AUCTION_STARTED" -> "AUCTION_STARTED";
                 case "AUCTION_ENDED" -> "AUCTION_ENDED";

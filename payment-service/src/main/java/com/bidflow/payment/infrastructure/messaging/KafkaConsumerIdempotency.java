@@ -2,7 +2,7 @@ package com.bidflow.payment.infrastructure.messaging;
 
 import com.bidflow.payment.infrastructure.persistence.KafkaProcessedMessage;
 import com.bidflow.payment.infrastructure.persistence.KafkaProcessedMessageRepository;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.springframework.kafka.listener.adapter.ConsumerRecordMetadata;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,7 +16,7 @@ public class KafkaConsumerIdempotency {
     }
 
     @Transactional
-    public void processOnce(String consumerGroup, ConsumerRecord<?, ?> record, Runnable handler) {
+    public void processOnce(String consumerGroup, ConsumerRecordMetadata record, Runnable handler) {
         if (repository.existsByConsumerGroupAndTopicAndTopicPartitionAndRecordOffset(
                 consumerGroup,
                 record.topic(),

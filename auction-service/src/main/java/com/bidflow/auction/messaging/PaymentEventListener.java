@@ -1,10 +1,11 @@
 package com.bidflow.auction.messaging;
 
 import com.bidflow.auction.service.OrderService;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.listener.adapter.ConsumerRecordMetadata;
+import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -24,12 +25,10 @@ public class PaymentEventListener {
 
     @KafkaListener(
             topics = "${bidflow.kafka.topics.payment-events}",
-            groupId = CONSUMER_GROUP,
-            containerFactory = "paymentEventKafkaListenerContainerFactory"
+            groupId = CONSUMER_GROUP
     )
-    public void onPaymentEvent(ConsumerRecord<String, PaymentEvent> record) {
-        idempotency.processOnce(CONSUMER_GROUP, record, () -> {
-            var event = record.value();
+    public void onPaymentEvent(@Payload PaymentEvent event, ConsumerRecordMetadata metadata) {
+        idempotency.processOnce(CONSUMER_GROUP, metadata, () -> {
             if (!"PAYMENT_COMPLETED".equals(event.eventType())) {
                 return;
             }

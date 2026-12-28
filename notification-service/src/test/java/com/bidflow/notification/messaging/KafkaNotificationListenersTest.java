@@ -2,7 +2,6 @@ package com.bidflow.notification.messaging;
 
 import com.bidflow.notification.service.NotificationDispatchService;
 import com.bidflow.notification.websocket.AuctionNotificationBroadcaster;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -57,7 +56,7 @@ class KafkaNotificationListenersTest {
                 false
         );
 
-        listeners.onBidPlaced(new ConsumerRecord<>("bidflow.bid.events", 0, 0L, auctionId.toString(), event));
+        listeners.onBidPlaced(event, null);
 
         verify(broadcaster).broadcast(auctionId, "BID_PLACED", event);
         verify(dispatchService).onBidPlaced(event);
@@ -84,7 +83,7 @@ class KafkaNotificationListenersTest {
                 null
         );
 
-        listeners.onAuctionEvent(new ConsumerRecord<>("bidflow.auction.events", 0, 0L, auctionId.toString(), event));
+        listeners.onAuctionEvent(event, null);
 
         verify(broadcaster).broadcast(eq(auctionId), eq("AUCTION_STARTED"), eq(event));
         verify(dispatchService).onAuctionEvent(event);

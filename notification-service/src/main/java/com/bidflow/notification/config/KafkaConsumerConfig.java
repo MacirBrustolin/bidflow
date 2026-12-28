@@ -1,8 +1,6 @@
 package com.bidflow.notification.config;
 
-import com.bidflow.notification.messaging.AuctionEvent;
-import com.bidflow.notification.messaging.BidPlacedEvent;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.context.annotation.Bean;
@@ -12,57 +10,36 @@ import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.listener.ContainerProperties;
 import org.springframework.kafka.listener.DefaultErrorHandler;
-import org.springframework.kafka.support.serializer.JsonDeserializer;
+import org.springframework.kafka.support.converter.ByteArrayJsonMessageConverter;
 
-import java.util.HashMap;
-
+/**
+ * O consumidor lê os bytes como estão no tópico, e o JSON só é convertido ao chamar o listener. Assim:
+ * <ul>
+ *   <li>um JSON inválido vira um erro do listener, tratado pelo error handler, e não trava a leitura;</li>
+ *   <li>a DLT recebe a mensagem original, com os campos que este serviço não conhece.</li>
+ * </ul>
+ */
 @Configuration
 public class KafkaConsumerConfig {
 
     @Bean
-    ConsumerFactory<String, BidPlacedEvent> bidConsumerFactory(KafkaProperties kafkaProperties) {
-        return consumerFactory(kafkaProperties, BidPlacedEvent.class);
-    }
-
-    @Bean
-    ConsumerFactory<String, AuctionEvent> auctionConsumerFactory(KafkaProperties kafkaProperties) {
-        return consumerFactory(kafkaProperties, AuctionEvent.class);
-    }
-
-    @Bean
-    ConcurrentKafkaListenerContainerFactory<String, BidPlacedEvent> bidKafkaListenerContainerFactory(
-            ConsumerFactory<String, BidPlacedEvent> bidConsumerFactory,
-            DefaultErrorHandler kafkaListenerErrorHandler
-    ) {
-        return listenerFactory(bidConsumerFactory, kafkaListenerErrorHandler);
-    }
-
-    @Bean
-    ConcurrentKafkaListenerContainerFactory<String, AuctionEvent> auctionKafkaListenerContainerFactory(
-            ConsumerFactory<String, AuctionEvent> auctionConsumerFactory,
-            DefaultErrorHandler kafkaListenerErrorHandler
-    ) {
-        return listenerFactory(auctionConsumerFactory, kafkaListenerErrorHandler);
-    }
-
-    private static <T> ConsumerFactory<String, T> consumerFactory(KafkaProperties kafkaProperties, Class<T> type) {
-        var config = new HashMap<>(kafkaProperties.buildConsumerProperties());
-        config.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
-        var jsonDeserializer = new JsonDeserializer<>(type, false);
-        jsonDeserializer.addTrustedPackages(
-                "com.bidflow.notification.messaging",
-                "com.bidflow.auction.messaging",
-                "com.bidflow.bid.messaging"
+    ConsumerFactory<String, byte[]> consumerFactory(KafkaProperties kafkaProperties) {
+        return new DefaultKafkaConsumerFactory<>(
+                kafkaProperties.buildConsumerProperties(),
+                new StringDeserializer(),
+                new ByteArrayDeserializer()
         );
-        return new DefaultKafkaConsumerFactory<>(config, new StringDeserializer(), jsonDeserializer);
     }
 
-    private static <T> ConcurrentKafkaListenerContainerFactory<String, T> listenerFactory(
-            ConsumerFactory<String, T> consumerFactory,
+    /** Usada por todos os {@code @KafkaListener}, porque tem o nome que o Spring procura por padrão. */
+    @Bean
+    ConcurrentKafkaListenerContainerFactory<String, byte[]> kafkaListenerContainerFactory(
+            ConsumerFactory<String, byte[]> consumerFactory,
             DefaultErrorHandler kafkaListenerErrorHandler
     ) {
-        var factory = new ConcurrentKafkaListenerContainerFactory<String, T>();
+        var factory = new ConcurrentKafkaListenerContainerFactory<String, byte[]>();
         factory.setConsumerFactory(consumerFactory);
+        factory.setRecordMessageConverter(new ByteArrayJsonMessageConverter());
         factory.setCommonErrorHandler(kafkaListenerErrorHandler);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
         return factory;
