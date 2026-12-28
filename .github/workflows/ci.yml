@@ -58,12 +58,15 @@ jobs:
 
   # Ambiente principal: roda o mesmo script de deploy usado localmente, em um cluster Kind do zero.
   kind-smoke:
-    runs-on: ubuntu-latest
+    # No ubuntu-latest (26.04), a porta 443, usada pelo cluster, já vem ocupada.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Hosts locais
         run: echo "127.0.0.1 app.local api.local keycloak.local config.local conduktor.local k8s.local" | sudo tee -a /etc/hosts
+      - name: Portas já ocupadas no runner
+        run: sudo ss -ltnp
       - name: Deploy completo
         run: ./scripts/linux-deploy/deploy-all.sh
       - name: Smoke test

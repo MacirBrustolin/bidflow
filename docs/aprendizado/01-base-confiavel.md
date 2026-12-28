@@ -39,6 +39,9 @@ aceita algumas versões do Kafka:
 Sem ninguém mudar uma linha do projeto, o deploy deixou de funcionar. Agora a versão está fixa em
 [k8s/kafka/operator](../../k8s/kafka/operator/kustomization.yaml).
 
+A versão do Kubernetes tinha o mesmo problema: sem uma imagem fixa, ela muda conforme a versão do Kind instalada na sua
+máquina. Agora está em `k8s/kind/config.yaml`.
+
 **O que isso custa:** atualizar vira uma tarefa sua, feita de propósito e com teste, em vez de uma surpresa.
 
 **O que é um operador?** Um programa que roda no cluster e entende um tipo novo de recurso. Você declara "quero um Kafka
