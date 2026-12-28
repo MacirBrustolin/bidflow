@@ -6,6 +6,8 @@
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://app.local}"
+# Vai em todas as requisições e aparece nos logs de todos os serviços por onde elas passam
+CORRELATION_ID="${CORRELATION_ID:-smoke-$(date +%s)}"
 
 step() { echo "==> $*"; }
 fail() { echo "FALHOU: $*" >&2; exit 1; }
@@ -18,7 +20,7 @@ login() {
 
 # api <token> <método> <caminho> [corpo]
 api() {
-  local args=(-fsS -X "$2" -H "Authorization: Bearer $1")
+  local args=(-fsS -X "$2" -H "Authorization: Bearer $1" -H "X-Correlation-Id: $CORRELATION_ID")
   if [ $# -ge 4 ]; then
     args+=(-H "Content-Type: application/json" -d "$4")
   fi
@@ -69,3 +71,4 @@ step "Esperar o aviso de vitória do notification-service"
 wait_until "o aviso ao vencedor" winner_was_notified
 
 echo "OK: o pedido $order foi pago."
+echo "Id de correlação desta execução: $CORRELATION_ID"

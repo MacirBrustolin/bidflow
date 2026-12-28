@@ -125,6 +125,15 @@ jobs:
           wait_for ci-b
           sql "update outbox_messages set payload = '$event' where payload = '{com erro'"
           wait_for ci-b,ci-a,ci-a
+      - name: Uma requisição pode ser seguida nos logs de todos os serviços
+        run: |
+          CORRELATION_ID=ci-rastreio ./scripts/smoke-test.sh
+          for service in auction-service bid-service payment-service notification-service; do
+            echo "== $service"
+            # Só conta o que chegou pelo Kafka ou saiu para ele, que é onde o id se perdia
+            kubectl logs -n bidflow "deployment/$service" --tail=-1 > log.txt
+            grep -E 'ci-rastreio.*(Received|Published) event' log.txt
+          done
       - name: Sintaxe do deploy-all.ps1
         shell: pwsh
         run: |
