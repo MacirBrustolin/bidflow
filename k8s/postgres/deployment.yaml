@@ -29,6 +29,7 @@ spec:
             exec:
               command: ["pg_isready", "-h", "127.0.0.1", "-U", "keycloak", "-d", "keycloak"]
             periodSeconds: 5
+            timeoutSeconds: 5
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data

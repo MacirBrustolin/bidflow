@@ -76,7 +76,7 @@ jobs:
           count() { kubectl exec -n bidflow deployment/postgres -- psql -U keycloak -d auction -tAc 'select count(*) from auctions'; }
           before="$(count)"
           kubectl delete pod -n bidflow -l app=postgres
-          kubectl rollout status deployment/postgres -n bidflow --timeout=120s
+          kubectl wait --for=condition=Ready pod -n bidflow -l app=postgres --timeout=120s
           after="$(count)"
           echo "leilões antes: $before, depois: $after"
           [ "$before" -gt 0 ] && [ "$before" = "$after" ]

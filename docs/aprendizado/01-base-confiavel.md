@@ -64,6 +64,9 @@ readinessProbe:
 | `readinessProbe` | Pode receber tráfego?    | O pod sai do Service, mas continua rodando  |
 | `livenessProbe`  | Ainda está funcionando?  | O contêiner é reiniciado                    |
 
+O deploy deste projeto mostrou mais um caso no CI: todos os pods estavam prontos, mas o ingress respondia `503`, porque
+ainda não tinha carregado a rota nova. Por isso o script termina testando o endereço de fora, como o seu navegador faz.
+
 ## Conceito 3: pods são descartáveis, volumes não
 
 O disco de um contêiner some com ele. O Kafka já guardava os dados em volumes, mas o Postgres não. Se só o banco volta

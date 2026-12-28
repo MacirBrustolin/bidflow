@@ -142,4 +142,13 @@ if ($alreadyDeployed) {
 }
 kubectl rollout status deployment/frontend -n bidflow --timeout=120s
 
+# Ready pods are not enough: ingress-nginx takes a few seconds to load a new route and answers 503 until then
+Write-Host "Waiting for http://app.local to answer..."
+for ($attempt = 1; $attempt -le 60; $attempt++) {
+    curl.exe -fs -o NUL --max-time 5 -H "Host: app.local" http://127.0.0.1/
+    if ($LASTEXITCODE -eq 0) { break }
+    if ($attempt -eq 60) { throw "http://app.local did not answer. Check: kubectl get ingress,endpointslices -n bidflow" }
+    Start-Sleep -Seconds 2
+}
+
 Write-Host "Deployment finished. App: http://app.local Conduktor Console: http://conduktor.local Keycloak: http://keycloak.local Headlamp: http://k8s.local" -ForegroundColor Green
