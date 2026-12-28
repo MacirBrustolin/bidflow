@@ -94,6 +94,10 @@ public class AuctionOrder {
         return paidAt;
     }
 
+    public boolean involves(String userId) {
+        return buyerId.equals(userId) || sellerId.equals(userId);
+    }
+
     public void markPaid() {
         status = OrderStatus.PAID;
         paidAt = Instant.now();

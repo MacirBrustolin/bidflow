@@ -45,10 +45,17 @@ public class OrderService {
         return orderRepository.findBySellerIdOrBuyerIdOrderByCreatedAtDesc(userId, userId);
     }
 
+    /**
+     * Saber o id não basta: o token precisa ser do comprador, do vendedor ou de um administrador.
+     */
     @Transactional(readOnly = true)
-    public AuctionOrder getRequired(UUID id) {
-        return orderRepository.findById(id)
+    public AuctionOrder getForUser(UUID id, Jwt jwt) {
+        var order = orderRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (!order.involves(jwt.getSubject()) && !isAdmin(jwt)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot view this order");
+        }
+        return order;
     }
 
     @Transactional
@@ -73,4 +80,8 @@ public class OrderService {
         });
     }
 
+    private static boolean isAdmin(Jwt jwt) {
+        var realmAccess = jwt.getClaimAsMap("realm_access");
+        return realmAccess != null && realmAccess.get("roles") instanceof List<?> roles && roles.contains("ADMIN");
+    }
 }
