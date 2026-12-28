@@ -52,7 +52,7 @@ bid-service --(token + bidderId)--> auction-service   confere a assinatura e o p
 - `SecurityConfig` do `auction-service` exige o papel nas duas rotas internas.
 - O segredo chega ao pod por um **Secret** do Kubernetes, como variável de ambiente.
 
-## Dois detalhes que só aparecem ao rodar
+## Três detalhes que só aparecem ao rodar
 
 **O emissor do token.** Todo token diz quem o emitiu (`iss`), e os serviços só aceitam `http://keycloak.local/realms/bidflow`.
 O Keycloak preenche esse campo com o endereço usado na chamada. O navegador chega por `keycloak.local`, mas o `bid-service`
@@ -64,6 +64,11 @@ o emissor fixo. Ela saiu, porque o gateway só valida tokens.
 **O realm que já existe.** O `--import-realm` só importa na primeira vez. Num cluster já instalado, o cliente novo nunca
 apareceria. Por isso o deploy roda um **Job**, `keycloak-sync-realm`, que acrescenta ao Keycloak o que falta e termina. Um
 Deployment mantém pods no ar. Um Job roda até dar certo e para.
+
+**A conexão morta.** O CI recria o pod do Postgres e, logo depois, dá um lance. Esse lance falhou: o Keycloak guarda conexões
+abertas com o banco, e as antigas tinham morrido com o pod. Ele usava uma delas, não encontrava o cliente e recusava o token.
+Agora ele testa a conexão antes de usá-la. O defeito já existia, mas só passou a derrubar lances quando eles começaram a depender
+do Keycloak.
 
 ## O que isso custa
 
