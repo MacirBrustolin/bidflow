@@ -2,7 +2,7 @@
 
 Cada passo de evolução do BidFlow tem um texto curto: o problema, as opções, a escolha, o que ela custa e um exercício.
 
-1. [Base confiável](01-base-confiavel.md): Docker Compose, healthchecks, configuração única e CI.
+1. [Base confiável](01-base-confiavel.md): o cluster Kind, probes, volumes, operadores e CI.
 
 Próximos passos planejados:
 

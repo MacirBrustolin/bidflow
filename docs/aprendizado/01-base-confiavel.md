@@ -2,91 +2,126 @@
 
 ## O problema
 
-Para estudar um sistema distribuído, você precisa conseguir quebrá-lo e recriá-lo sem medo. Três coisas atrapalhavam:
+Para estudar um sistema distribuído, você precisa conseguir quebrá-lo e recriá-lo sem medo. Isso não era possível:
 
-- O README mandava rodar `docker compose up`, mas o arquivo não existia. O único caminho era montar um cluster Kubernetes.
-- O CI estava vermelho havia meses por causa de um teste de tela desatualizado. Com o CI sempre vermelho, uma falha nova passa despercebida.
-- O gateway e o config-server não tinham teste nenhum no CI.
+- Um deploy do zero no Kind não terminava mais, porque uma dependência mudou de versão sozinha (conceito 1).
+- Quando o pod do Postgres era recriado, todos os dados sumiam (conceito 3).
+- O CI estava vermelho havia meses e não testava o deploy. Com o CI sempre vermelho, uma falha nova passa despercebida.
 
-## Conceito 1: "iniciou" não é "está pronto"
+## O caminho de uma requisição no cluster
 
-Um contêiner em execução pode ainda não aceitar conexões. O gateway, por exemplo, busca as rotas no config-server uma
-única vez, ao iniciar. Se ele subir antes, fica no ar sem rota nenhuma e responde 404 para tudo.
+```text
+navegador
+   |  http://app.local  (o arquivo hosts aponta para 127.0.0.1)
+   v
+porta 80 da sua máquina -> porta 80 do nó do Kind   (extraPortMappings em k8s/kind/config.yaml)
+   v
+ingress-nginx     escolhe o Service pelo host e pelo caminho   (k8s/frontend/ingress.yaml)
+   v
+Service           nome e IP fixos, repassa só para pods prontos   (k8s/frontend/service.yaml)
+   v
+Pod               o contêiner, que pode ser recriado a qualquer momento
+```
 
-Por isso cada serviço do [docker-compose.yml](../../docker-compose.yml) tem um `healthcheck`, e quem depende dele espera:
+O nó do Kind é um contêiner Docker. Por isso as imagens da sua máquina precisam ser copiadas para dentro dele com
+`kind load docker-image`.
+
+## Conceito 1: fixar versões
+
+O script instalava o Strimzi, o operador que cuida do Kafka, pelo endereço `install/latest`. Cada versão do Strimzi só
+aceita algumas versões do Kafka:
+
+| Strimzi | Versões do Kafka aceitas     | Aceita a nossa, 4.1.2? |
+|---------|------------------------------|------------------------|
+| 1.0.0   | 4.1.0, 4.1.1, 4.1.2, 4.2.0   | Sim                    |
+| 1.1.0   | 4.2.0, 4.2.1, 4.3.0          | Não                    |
+
+Sem ninguém mudar uma linha do projeto, o deploy deixou de funcionar. Agora a versão está fixa em
+[k8s/kafka/operator](../../k8s/kafka/operator/kustomization.yaml).
+
+**O que isso custa:** atualizar vira uma tarefa sua, feita de propósito e com teste, em vez de uma surpresa.
+
+**O que é um operador?** Um programa que roda no cluster e entende um tipo novo de recurso. Você declara "quero um Kafka
+com 3 brokers" em `k8s/kafka/deployment.yaml`, e o Strimzi cria os pods, volumes e certificados.
+
+## Conceito 2: "iniciou" não é "está pronto"
+
+Um pod em execução pode ainda não aceitar conexões. O gateway, por exemplo, consulta o Keycloak e o config-server ao
+iniciar. O Keycloak não tinha `readinessProbe`, então o Kubernetes o considerava pronto assim que o processo começava.
 
 ```yaml
-depends_on:
-  config-server:
-    condition: service_healthy                  # espera ficar saudável
-  kafka-init:
-    condition: service_completed_successfully   # espera uma tarefa terminar
+readinessProbe:
+  httpGet:
+    path: /realms/bidflow   # só responde depois que o realm foi importado
+    port: 8080
 ```
 
-**O que isso custa:** a ordem só é garantida na subida. Se o config-server cair depois, ninguém reinicia sozinho. No
-Kubernetes não existe `depends_on`: usam-se `readinessProbe` e novas tentativas dentro da própria aplicação.
+| Probe            | Pergunta                 | Se falhar                                   |
+|------------------|--------------------------|---------------------------------------------|
+| `readinessProbe` | Pode receber tráfego?    | O pod sai do Service, mas continua rodando  |
+| `livenessProbe`  | Ainda está funcionando?  | O contêiner é reiniciado                    |
 
-## Conceito 2: um broker, dois endereços
+## Conceito 3: pods são descartáveis, volumes não
 
-Um cliente Kafka se conecta duas vezes. Na primeira, pergunta quem são os brokers. Na segunda, usa o endereço que o
-broker respondeu, que é o `advertised.listeners`.
+O disco de um contêiner some com ele. O Kafka já guardava os dados em volumes, mas o Postgres não. Se só o banco volta
+vazio, os dois lados discordam: o Kafka se lembra de eventos sobre leilões que não existem mais.
 
-| Quem conecta                  | Endereço         |
-|-------------------------------|------------------|
-| Outro contêiner               | `kafka:29092`    |
-| Sua máquina (IDE, terminal)   | `localhost:9092` |
+O [PersistentVolumeClaim](../../k8s/postgres/pvc.yaml) pede um disco ao cluster, e o Deployment o monta na pasta de dados.
+A estratégia `Recreate` desliga o pod antigo antes de criar o novo, porque dois Postgres não podem usar a mesma pasta.
 
-Se o broker anunciasse só `localhost:9092`, um serviço em contêiner faria a primeira conexão e, na segunda, tentaria
-falar com ele mesmo. É um dos erros mais comuns com Kafka em Docker.
+**Outra opção:** o `StatefulSet` cria um volume para cada réplica e é o recurso indicado para bancos com várias réplicas.
+Com uma só, o Deployment com volume resolve e tem menos conceitos novos.
 
-## Conceito 3: uma única fonte de configuração
+## Conceito 4: uma única fonte de configuração
 
-O config-server, os bancos e os usuários do Keycloak estavam escritos dentro de ConfigMaps do Kubernetes, e o Compose
-não consegue ler esse formato.
+As configurações estavam escritas dentro de ConfigMaps. Agora são arquivos reais em `k8s/config-server/config-repo`,
+`k8s/postgres/init` e `k8s/keycloak/realm`. O Kustomize, que já vem no `kubectl apply -k`, gera os ConfigMaps a partir
+deles, e o Docker Compose usa os mesmos arquivos. A alternativa era manter cópias, que divergem com o tempo.
 
-| Opção                                       | Vantagem                          | Desvantagem                                  |
-|---------------------------------------------|-----------------------------------|----------------------------------------------|
-| Copiar os arquivos para o Compose           | Rápido                            | As cópias divergem com o tempo               |
-| Extrair do YAML com um contêiner auxiliar   | Não mexe no Kubernetes            | Difícil de entender depois                   |
-| **Arquivos reais + Kustomize** (escolhida)  | Um só lugar para editar           | Um conceito a mais: `kubectl apply -k`       |
-
-Agora os arquivos ficam em `k8s/config-server/config-repo`, `k8s/postgres/init` e `k8s/keycloak/realm`. O Compose monta
-essas pastas, e o `kustomization.yaml` gera a partir delas os mesmos ConfigMaps de antes.
-
-## Conceito 4: testar o comportamento, não a aparência
+## Conceito 5: testar o comportamento
 
 O teste de login procurava o texto `seller1`. A tela mudou para um botão "Seller", e o teste quebrou, embora tudo
-funcionasse. O novo teste clica no botão e confere se o formulário foi preenchido, que é o que importa para quem usa.
+funcionasse. O novo teste clica no botão e confere se o formulário foi preenchido.
 
-A mesma ideia vale para o [teste do gateway](../../api-gateway/src/test/java/com/bidflow/apigateway/GatewayRoutingTest.java).
-Um servidor falso anota o que recebeu, e o teste confere que a requisição chegou uma única vez e com o token. Uma
-requisição repetida em `POST /bids` seria um lance a mais, e a resposta ao cliente não mostraria isso.
+O CI agora cria um cluster Kind do zero, roda o mesmo script de deploy que você usa e executa o
+[smoke-test.sh](../../scripts/smoke-test.sh), do login ao pagamento. Repare na função `wait_until`: como os serviços
+conversam por eventos, o pagamento não existe no instante em que o leilão termina. Isso é **consistência eventual**.
 
-O CI também sobe o ambiente inteiro e roda o [smoke-test.sh](../../scripts/smoke-test.sh), que vai do login ao pagamento.
-Repare na função `wait_until`: como os serviços conversam por eventos, o pagamento não existe no mesmo instante em que o
-leilão termina. Isso é **consistência eventual**, e quem testa ou usa o sistema precisa contar com ela.
+## Um aviso sobre o ingress-nginx
 
-## Exercício: encontre um consumidor travado
+O projeto ingress-nginx foi [aposentado em março de 2026](https://www.kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/)
+e não recebe mais correções. Para estudo local ele ainda serve, e a versão está fixa. O substituto indicado pelo
+Kubernetes é o Gateway API, um bom tema para um passo futuro.
 
-Suba tudo e rode o smoke test, que termina com sucesso:
+## Exercícios
+
+### A. Destrua um pod e veja o cluster se recuperar
 
 ```bash
-docker compose --profile apps up -d --build --wait
-./scripts/smoke-test.sh
+kubectl get pods -n bidflow --watch                 # deixe aberto em um terminal
+kubectl delete pod -n bidflow -l app=postgres       # rode em outro
 ```
 
+1. Quem criou o pod novo? Dica: `kubectl get replicaset -n bidflow`.
+2. Seus leilões continuam em http://app.local? O que teria acontecido sem o volume?
+3. Durante a troca, o que o `kubectl get endpointslices -n bidflow` mostra para o Service `postgres`?
+
+### B. Encontre um consumidor Kafka travado
+
+Rode `./scripts/smoke-test.sh`, ou faça o mesmo pela tela: crie um leilão, dê um lance e encerre. Tudo parece funcionar.
 Agora veja a posição de cada grupo de consumidores:
 
 ```bash
-docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh \
-  --bootstrap-server localhost:9092 --describe --all-groups
+kubectl exec -n kafka kafka-cluster-broker-pool-0 -- \
+  bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --all-groups
 ```
 
 A coluna `LAG` mostra quantas mensagens ainda não foram processadas.
 
-1. Qual grupo tem `LAG` maior que zero? Rode o smoke test de novo. O número diminui ou aumenta?
-2. O que aparece em `docker compose logs notification-service`? Esse erro é a causa ou uma consequência? Siga o código a
-   partir de `KafkaNotificationListeners.onAuctionEvent` e tente achar o erro original, que não aparece no log.
+1. Qual grupo tem `LAG` maior que zero? Repita o fluxo. O número diminui ou aumenta?
+2. O que aparece em `kubectl logs -n bidflow deployment/notification-service`? Esse erro é a causa ou uma consequência?
+   Siga o código a partir de `KafkaNotificationListeners.onAuctionEvent` e tente achar o erro original, que não aparece
+   no log.
 3. A mensagem deveria ter ido para o tópico `bidflow.auction.events.DLT` depois de 5 novas tentativas. Ela foi? Por quê?
 4. Por que o pagamento funcionou, se os dois serviços leem o mesmo tópico?
 

@@ -1,4 +1,4 @@
-# Ambiente local do BidFlow, sem Kubernetes.
+# Alternativa leve ao Kind, que é o ambiente principal do projeto (veja o README).
 #
 #   docker compose up -d --wait                          -> infraestrutura (Postgres, Kafka, Keycloak)
 #   docker compose --profile apps up -d --build --wait   -> infraestrutura + serviços + frontend

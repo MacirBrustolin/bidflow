@@ -1,44 +1,16 @@
+BidFlow runs on a local Kubernetes cluster created with [Kind](https://kind.sigs.k8s.io). Docker Compose is available as
+a lighter alternative.
+
 ## Pre requisites
 
-1. Have docker installed
-2. Have Kind (Kubernetes for docker) installed, only for the Kubernetes option
-
-## Quick start (Docker Compose)
-
-For local development without Kubernetes, and without editing the hosts file:
-
-```bash
-docker compose --profile apps up -d --build --wait   # everything; the first build takes a few minutes
-./scripts/smoke-test.sh                              # optional: auction -> bid -> payment (needs curl and jq)
-```
-
-Open http://localhost:4200. See [BIDFLOW.md](BIDFLOW.md) for ports and test users.
-
-Other useful ways to run it:
-
-```bash
-docker compose up -d --wait              # only Postgres, Kafka and Keycloak
-docker compose logs -f auction-service   # follow one service
-docker compose --profile apps down       # stop (add -v to also erase the data)
-
-# Angular with live reload, using the backend from Docker Compose
-docker compose stop frontend
-cd frontend && npm install && npm run start:compose
-```
-
-`npm start` keeps pointing to the Kubernetes environment (`api.local`).
-
-## Study notes
-
-The [docs/aprendizado](docs/aprendizado/README.md) folder (in Portuguese) explains each change to the platform: the
-problem, the options, the choice and an exercise.
+1. Docker, with at least 4 CPUs and 8 GB of memory
+2. [Kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) and
+   [kubectl](https://kubernetes.io/docs/tasks/tools/)
+3. Helm (the deploy script installs it if it is missing)
 
 ## How to run (Kubernetes / Kind)
 
-1. Deploy the stack (it creates the Kind cluster and installs ingress-nginx if they are missing):
-   - **Windows (PowerShell):** `.\scripts\windows-deploy\deploy-all.ps1`
-   - **Linux/macOS:** `./scripts/linux-deploy/deploy-all.sh`
-2. Add these hosts, as administrator, to `C:\Windows\System32\drivers\etc\hosts` (Windows) or `/etc/hosts` (Linux/macOS):
+1. Add these hosts, as administrator, to `C:\Windows\System32\drivers\etc\hosts` (Windows) or `/etc/hosts` (Linux/macOS):
 
 | Host                      |
 |---------------------------|
@@ -48,6 +20,44 @@ problem, the options, the choice and an exercise.
 | 127.0.0.1 config.local    |
 | 127.0.0.1 conduktor.local |
 | 127.0.0.1 k8s.local       |
+
+2. Deploy everything. The script creates the cluster if it does not exist, and the first run takes several minutes:
+   - **Windows (PowerShell):** `.\scripts\windows-deploy\deploy-all.ps1`
+   - **Linux/macOS:** `./scripts/linux-deploy/deploy-all.sh`
+
+3. Open http://app.local. See [BIDFLOW.md](BIDFLOW.md) for the other addresses and the test users.
+
+4. Optional: `./scripts/smoke-test.sh` goes from login to a paid order (needs bash, curl and jq).
+
+### Day to day
+
+After changing the code of one service, update only that service:
+
+- **Windows (PowerShell):** `.\scripts\windows-deploy\redeploy.ps1 bid-service`
+- **Linux/macOS:** `./scripts/linux-deploy/redeploy.sh bid-service`
+
+For the frontend with live reload, using the backend in the cluster: `cd frontend && npm install && npm start`.
+
+To delete the cluster and all its data, run `cleanup.sh` or `cleanup.ps1`, in the same folders.
+
+## Alternative: Docker Compose
+
+Starts faster and does not need the hosts file, but has no Kubernetes to study:
+
+```bash
+docker compose --profile apps up -d --build --wait   # everything, at http://localhost:4200
+docker compose up -d --wait                          # only Postgres, Kafka and Keycloak
+docker compose --profile apps down                   # stop (add -v to also erase the data)
+BASE_URL=http://localhost:4200 ./scripts/smoke-test.sh
+```
+
+For the frontend with live reload, using the Compose backend: `docker compose stop frontend`, then
+`cd frontend && npm run start:compose`.
+
+## Study notes
+
+The [docs/aprendizado](docs/aprendizado/README.md) folder (in Portuguese) explains each change to the platform: the
+problem, the options, the choice and an exercise.
 
 ## Ports used by the services (Kubernetes)
 
