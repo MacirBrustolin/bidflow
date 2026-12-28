@@ -3,6 +3,7 @@ package com.bidflow.notification.service;
 import com.bidflow.notification.domain.UserNotification;
 import com.bidflow.notification.messaging.AuctionEvent;
 import com.bidflow.notification.repository.UserNotificationRepository;
+import com.bidflow.notification.websocket.LiveMessageRelay;
 import com.bidflow.notification.websocket.UserNotificationBroadcaster;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,7 +11,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -35,7 +35,7 @@ class NotificationDispatchServiceTest {
     private UserDirectory userDirectory;
 
     @Mock
-    private SimpMessagingTemplate messagingTemplate;
+    private LiveMessageRelay relay;
 
     private NotificationDispatchService service;
 
@@ -45,7 +45,7 @@ class NotificationDispatchServiceTest {
         // app.email.enabled=false, o padrão: o bean de e-mail não existe
         when(emailProvider.getIfAvailable()).thenReturn(null);
         service = new NotificationDispatchService(
-                repository, emailProvider, userDirectory, new UserNotificationBroadcaster(messagingTemplate));
+                repository, emailProvider, userDirectory, new UserNotificationBroadcaster(relay));
     }
 
     @Test
@@ -56,7 +56,7 @@ class NotificationDispatchServiceTest {
                 "AUCTION_ENDED", auctionId, "seller-id", "seller1", "Relógio", "ENDED", new BigDecimal("150"),
                 "bidder-id", "bidder-id", UUID.randomUUID(), "bidder1", true, null, Instant.now(), null));
 
-        verify(messagingTemplate).convertAndSendToUser(eq("seller-id"), eq("/queue/notifications"), any(Object.class));
-        verify(messagingTemplate).convertAndSendToUser(eq("bidder-id"), eq("/queue/notifications"), any(Object.class));
+        verify(relay).sendToUser(eq("seller-id"), eq("/queue/notifications"), any(Object.class));
+        verify(relay).sendToUser(eq("bidder-id"), eq("/queue/notifications"), any(Object.class));
     }
 }

@@ -29,6 +29,16 @@ spring:
         enable.idempotence: true
         max.in.flight.requests.per.connection: 5
 
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      # Sem ${REDIS_PORT}: por existir um Service "redis", o Kubernetes cria essa variável em cada pod, com "tcp://IP:6379"
+      port: 6379
+      connect-timeout: 500ms
+      timeout: 500ms
+      repositories:
+        enabled: false
+
   mail:
     host: ${SPRING_MAIL_HOST:localhost}
     port: ${SPRING_MAIL_PORT:1025}
@@ -72,6 +82,9 @@ management:
       application: ${spring.application.name}
   health:
     mail:
+      enabled: false
+    # Sem o Redis, cada réplica ainda avisa quem está conectado nela
+    redis:
       enabled: false
 
 app:
