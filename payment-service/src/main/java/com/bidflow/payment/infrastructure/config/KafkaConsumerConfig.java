@@ -40,6 +40,7 @@ public class KafkaConsumerConfig {
         var factory = new ConcurrentKafkaListenerContainerFactory<String, byte[]>();
         factory.setConsumerFactory(consumerFactory);
         factory.setRecordMessageConverter(new ByteArrayJsonMessageConverter());
+        factory.setRecordInterceptor(new CorrelationRecordInterceptor());
         factory.setCommonErrorHandler(kafkaListenerErrorHandler);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
         return factory;

@@ -58,7 +58,7 @@ jobs:
 
   # Ambiente principal: roda o mesmo script de deploy usado localmente, em um cluster Kind do zero.
   kind-smoke:
-    # No ubuntu-latest (26.04), a porta 443, usada pelo cluster, já vem ocupada.
+    # Versão fixa, para que uma imagem nova do runner não mude o Kind e o Helm sem aviso.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -125,6 +125,15 @@ jobs:
           wait_for ci-b
           sql "update outbox_messages set payload = '$event' where payload = '{com erro'"
           wait_for ci-b,ci-a,ci-a
+      - name: Uma requisição pode ser seguida nos logs de todos os serviços
+        run: |
+          CORRELATION_ID=ci-rastreio ./scripts/smoke-test.sh
+          for service in auction-service bid-service payment-service notification-service; do
+            echo "== $service"
+            # Só conta o que chegou pelo Kafka ou saiu para ele, que é onde o id se perdia
+            kubectl logs -n bidflow "deployment/$service" --tail=-1 > log.txt
+            grep -E 'ci-rastreio.*(Received|Published) event' log.txt
+          done
       - name: Sintaxe do deploy-all.ps1
         shell: pwsh
         run: |

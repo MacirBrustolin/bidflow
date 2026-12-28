@@ -7,6 +7,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration;
@@ -46,7 +47,7 @@ import static org.awaitility.Awaitility.await;
         "bidflow.kafka.listener.retry-interval-ms=50",
         "bidflow.kafka.listener.max-retries=2"
 })
-@EmbeddedKafka(partitions = 1, topics = {"falha", "falha.DLT", "invalido", "invalido.DLT", "com-id"})
+@EmbeddedKafka(partitions = 1, topics = {"falha", "falha.DLT", "invalido", "invalido.DLT", "com-id", "rastreado"})
 @DirtiesContext
 class KafkaErrorHandlingTest {
 
@@ -93,6 +94,16 @@ class KafkaErrorHandlingTest {
         await().atMost(Duration.ofSeconds(15)).until(() -> listener.eventIds.contains("abc-123"));
     }
 
+    @Test
+    void oIdDeCorrelacaoApareceNosLogsDoListener() {
+        var record = new ProducerRecord<>("rastreado", "chave", "{\"auctionId\":\"%s\"}".formatted(UUID.randomUUID()));
+        record.headers().add("X-Correlation-Id", "requisicao-1".getBytes(StandardCharsets.UTF_8));
+
+        send(record);
+
+        await().atMost(Duration.ofSeconds(15)).until(() -> listener.correlationIds.contains("requisicao-1"));
+    }
+
     private void send(String topic, String value) {
         send(new ProducerRecord<>(topic, "chave", value));
     }
@@ -132,14 +143,18 @@ class KafkaErrorHandlingTest {
 
         final List<UUID> received = new CopyOnWriteArrayList<>();
         final List<String> eventIds = new CopyOnWriteArrayList<>();
+        final List<String> correlationIds = new CopyOnWriteArrayList<>();
 
-        @KafkaListener(topics = {"falha", "invalido", "com-id"}, groupId = "teste")
+        @KafkaListener(topics = {"falha", "invalido", "com-id", "rastreado"}, groupId = "teste")
         void on(
                 @Header(name = KafkaConsumerIdempotency.EVENT_ID_HEADER, required = false) String eventId,
                 @Payload AuctionEvent event
         ) {
             if (eventId != null) {
                 eventIds.add(eventId);
+            }
+            if (MDC.get("correlationId") != null) {
+                correlationIds.add(MDC.get("correlationId"));
             }
             received.add(event.auctionId());
             if (BROKEN.equals(event.auctionId())) {

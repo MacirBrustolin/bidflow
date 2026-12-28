@@ -42,7 +42,7 @@ class OutboxRepositoryTest {
         var sameInstant = Instant.parse("2026-01-01T12:00:00Z");
         var keys = IntStream.range(0, 10).mapToObj(i -> "evento-" + i).toList();
         for (var key : keys) {
-            var message = new OutboxMessage("topico", key, "tipo", "{}");
+            var message = new OutboxMessage("topico", key, "tipo", "{}", null);
             ReflectionTestUtils.setField(message, "createdAt", sameInstant);
             repository.save(message);
         }

@@ -37,17 +37,22 @@ public class OutboxMessage {
     @Column(insertable = false, updatable = false)
     private Long position;
 
+    // Requisição que deu origem ao evento, para seguir o caminho dela nos logs
+    @Column(name = "correlation_id", columnDefinition = "TEXT")
+    private String correlationId;
+
     @Column(name = "published_at")
     private Instant publishedAt;
 
     protected OutboxMessage() {
     }
 
-    public OutboxMessage(String topic, String messageKey, String payloadType, String payload) {
+    public OutboxMessage(String topic, String messageKey, String payloadType, String payload, String correlationId) {
         this.topic = topic;
         this.messageKey = messageKey;
         this.payloadType = payloadType;
         this.payload = payload;
+        this.correlationId = correlationId;
     }
 
     public UUID getId() {
@@ -68,6 +73,10 @@ public class OutboxMessage {
 
     public String getPayload() {
         return payload;
+    }
+
+    public String getCorrelationId() {
+        return correlationId;
     }
 
     public void markPublished() {
