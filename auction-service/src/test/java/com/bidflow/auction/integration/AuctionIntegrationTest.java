@@ -191,7 +191,7 @@ class AuctionIntegrationTest {
     @Test
     void oPedidoSoAbreParaQuemParticipaDele() throws Exception {
         var auctionId = liveAuction();
-        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("110.00"), "bidder-1");
+        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("110.00"), "bidder-1", "nome");
         mockMvc.perform(post("/auctions/{id}/end", auctionId).header("Authorization", "Bearer seller").with(sellerAuth()))
                 .andExpect(status().isOk());
         var orderId = orderRepository.findByAuctionId(auctionId).orElseThrow().getId();

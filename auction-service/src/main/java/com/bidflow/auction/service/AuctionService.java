@@ -1,7 +1,5 @@
 package com.bidflow.auction.service;
 
-import com.bidflow.auction.client.BidClient;
-import com.bidflow.auction.domain.dto.LeaderBid;
 import com.bidflow.auction.domain.entity.AcceptedBid;
 import com.bidflow.auction.domain.entity.Auction;
 import com.bidflow.auction.domain.enums.AuctionEventType;
@@ -44,7 +42,6 @@ public class AuctionService {
     private final AuctionRepository auctionRepository;
     private final AcceptedBidRepository acceptedBidRepository;
     private final AuctionEventPublisher eventPublisher;
-    private final BidClient bidClient;
     private final WatchlistService watchlistService;
     private final OrderService orderService;
     private final Duration antiSnipeWindow;
@@ -54,7 +51,6 @@ public class AuctionService {
             AuctionRepository auctionRepository,
             AcceptedBidRepository acceptedBidRepository,
             AuctionEventPublisher eventPublisher,
-            BidClient bidClient,
             WatchlistService watchlistService,
             OrderService orderService,
             @Value("${bidflow.auction.anti-snipe.window-seconds:30}") int antiSnipeWindowSeconds,
@@ -63,7 +59,6 @@ public class AuctionService {
         this.auctionRepository = auctionRepository;
         this.acceptedBidRepository = acceptedBidRepository;
         this.eventPublisher = eventPublisher;
-        this.bidClient = bidClient;
         this.watchlistService = watchlistService;
         this.orderService = orderService;
         this.antiSnipeWindow = Duration.ofSeconds(antiSnipeWindowSeconds);
@@ -206,12 +201,10 @@ public class AuctionService {
     }
 
     @Transactional
-    public Auction end(UUID id, Jwt jwt, String authorizationHeader) {
-        // A chamada ao outro serviço vem antes da trava. Com a linha trancada, todos os lances esperariam a resposta.
-        var highestBid = bidClient.findLeader(id, authorizationHeader).orElse(null);
+    public Auction end(UUID id, Jwt jwt) {
         var auction = getRequiredForUpdate(id);
         assertCanManage(auction, jwt);
-        return finishEnding(auction, highestBid);
+        return finishEnding(auction);
     }
 
     @Transactional(readOnly = true)
@@ -228,22 +221,18 @@ public class AuctionService {
         if (auction.getStatus() != AuctionStatus.LIVE || !auction.isPastDeadline(Instant.now())) {
             return false;
         }
-        finishEnding(auction, null);
+        finishEnding(auction);
         log.info("Auto-ended auction {} at scheduled endsAt {}", id, auction.getEndsAt());
         return true;
     }
 
-    /**
-     * O vencedor e o preço são os do leilão. O lance que veio do bid-service só completa com o id e o nome, e só se for
-     * mesmo o vencedor: um lance maior pode ter sido aceito depois da consulta.
-     */
-    private Auction finishEnding(Auction auction, LeaderBid highestBid) {
+    /** Quem venceu está no leilão, e o id e o nome estão no lance que este serviço aceitou. Não é preciso perguntar a ninguém. */
+    private Auction finishEnding(Auction auction) {
         auction.markEnded();
-        String winnerUsername = null;
-        if (highestBid != null && auction.isWonBy(highestBid.bidderId(), highestBid.amount())) {
-            auction.setWinningBidId(highestBid.id());
-            winnerUsername = highestBid.bidderUsername();
-        }
+        var winningBid = acceptedBidRepository.findFirstByAuctionIdOrderByAmountDesc(auction.getId())
+                .filter(bid -> auction.isWonBy(bid.getBidderId(), bid.getAmount()));
+        winningBid.ifPresent(bid -> auction.setWinningBidId(bid.getBidId()));
+        var winnerUsername = winningBid.map(AcceptedBid::getBidderUsername).orElse(null);
         auction.applyReserveOutcome();
         var saved = auctionRepository.save(auction);
         eventPublisher.publish(saved, AuctionEventType.AUCTION_ENDED, winnerUsername, null);
@@ -266,7 +255,8 @@ public class AuctionService {
 
 
     @Transactional
-    public AcceptedBidResponse acceptBid(UUID auctionId, UUID bidId, BigDecimal amount, String bidderId) {
+    public AcceptedBidResponse acceptBid(UUID auctionId, UUID bidId, BigDecimal amount, String bidderId,
+                                         String bidderUsername) {
         var auction = getRequiredForUpdate(auctionId);
         // Vem antes das regras: um lance já aceito continua aceito, mesmo que o leilão tenha seguido ou encerrado
         var repeated = acceptedBidRepository.findById(bidId);
@@ -293,7 +283,7 @@ public class AuctionService {
 
         var previousLeaderId = auction.getLeadingBidderId();
         auction.acceptBid(amount, bidderId);
-        acceptedBidRepository.save(new AcceptedBid(bidId, auctionId, bidderId, amount, previousLeaderId));
+        acceptedBidRepository.save(new AcceptedBid(bidId, auctionId, bidderId, bidderUsername, amount, previousLeaderId));
         finalizeAcceptedBid(auction);
         return new AcceptedBidResponse(bidId, auction.getTitle(), previousLeaderId);
     }

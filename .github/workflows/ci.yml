@@ -255,6 +255,18 @@ jobs:
           kubectl rollout status deployment/redis -n bidflow --timeout=60s
           wait_listeners
           kill "$forward_a" "$forward_b"
+      - name: O encerramento automático informa quem venceu e com qual lance
+        run: |
+          login() { curl -fsS http://app.local/auth/realms/bidflow/protocol/openid-connect/token -d grant_type=password -d client_id=bidflow-web -d "username=$1" -d password=password | jq -er .access_token; }
+          api() { curl -fsS -H "Authorization: Bearer $1" -H 'Content-Type: application/json' "${@:3}" "http://app.local/api$2"; }
+          seller="$(login seller1)"; bidder="$(login bidder1)"
+          # Um lance nos últimos 30 s dá mais 30 s ao leilão
+          auction="$(api "$seller" /auctions -d "{\"title\":\"Prazo\",\"startingPrice\":100,\"minBidIncrement\":10,\"endsAt\":\"$(date -u -d '+15 seconds' +%FT%TZ)\"}" | jq -er .id)"
+          api "$seller" "/auctions/$auction/start" -X POST > /dev/null
+          bid="$(api "$bidder" /bids -d "{\"auctionId\":\"$auction\",\"amount\":150}" | jq -er .id)"
+          for _ in $(seq 1 30); do [ "$(api "$bidder" "/auctions/$auction" | jq -r .status)" = ENDED ] && break; sleep 2; done
+          api "$bidder" "/auctions/$auction" | jq -e --arg bid "$bid" '{status, winningBidId} | ., (.winningBidId == $bid)'
+          api "$bidder" /orders | jq -e --arg id "$auction" '.[] | select(.auctionId == $id) | {buyerUsername, amount} | ., (.buyerUsername == "bidder1")'
       - name: Um lance sem resposta do leilão é terminado depois
         run: |
           sql() { kubectl exec -n bidflow deployment/postgres -- psql -U keycloak -d "$1" -qtAc "$2"; }

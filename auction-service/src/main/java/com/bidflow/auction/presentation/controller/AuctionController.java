@@ -4,7 +4,6 @@ import com.bidflow.auction.domain.entity.Auction;
 import com.bidflow.auction.domain.enums.AuctionStatus;
 import com.bidflow.auction.service.AuctionService;
 import com.bidflow.auction.presentation.dto.*;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -90,11 +89,10 @@ public class AuctionController {
     @PreAuthorize("hasAnyRole('SELLER', 'ADMIN')")
     public AuctionResponse end(
             @PathVariable UUID id,
-            @AuthenticationPrincipal Jwt jwt,
-            HttpServletRequest httpRequest
+            @AuthenticationPrincipal Jwt jwt
     ) {
         return toResponse(
-                auctionService.end(id, jwt, httpRequest.getHeader("Authorization")),
+                auctionService.end(id, jwt),
                 jwt
         );
     }
@@ -106,7 +104,7 @@ public class AuctionController {
     @PostMapping("/{id}/accept-bid")
     public AcceptedBidResponse acceptBid(@PathVariable UUID id, @Valid @RequestBody AcceptBidRequest request) {
         var bidId = request.bidId() != null ? request.bidId() : UUID.randomUUID();
-        return auctionService.acceptBid(id, bidId, request.amount(), request.bidderId());
+        return auctionService.acceptBid(id, bidId, request.amount(), request.bidderId(), request.bidderUsername());
     }
 
     private AuctionPageResponse toPageResponse(org.springframework.data.domain.Page<Auction> page, Jwt jwt) {

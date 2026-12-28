@@ -23,6 +23,8 @@ public class AcceptedBid {
     @Column(nullable = false)
     private String bidderId;
 
+    private String bidderUsername;
+
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
 
@@ -34,16 +36,30 @@ public class AcceptedBid {
     protected AcceptedBid() {
     }
 
-    public AcceptedBid(UUID bidId, UUID auctionId, String bidderId, BigDecimal amount, String previousLeaderId) {
+    public AcceptedBid(UUID bidId, UUID auctionId, String bidderId, String bidderUsername, BigDecimal amount,
+                       String previousLeaderId) {
         this.bidId = bidId;
         this.auctionId = auctionId;
         this.bidderId = bidderId;
+        this.bidderUsername = bidderUsername;
         this.amount = amount;
         this.previousLeaderId = previousLeaderId;
     }
 
     public UUID getBidId() {
         return bidId;
+    }
+
+    public String getBidderId() {
+        return bidderId;
+    }
+
+    public String getBidderUsername() {
+        return bidderUsername;
+    }
+
+    public BigDecimal getAmount() {
+        return amount;
     }
 
     public String getPreviousLeaderId() {

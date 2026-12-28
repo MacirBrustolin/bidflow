@@ -1,6 +1,5 @@
 package com.bidflow.auction.service;
 
-import com.bidflow.auction.client.BidClient;
 import com.bidflow.auction.domain.entity.Auction;
 import com.bidflow.auction.domain.enums.AuctionEventType;
 import com.bidflow.auction.domain.enums.AuctionStatus;
@@ -36,9 +35,6 @@ class AuctionServiceTest {
     private AuctionEventPublisher eventPublisher;
 
     @Mock
-    private BidClient bidClient;
-
-    @Mock
     private WatchlistService watchlistService;
 
     @Mock
@@ -55,7 +51,6 @@ class AuctionServiceTest {
                 auctionRepository,
                 acceptedBidRepository,
                 eventPublisher,
-                bidClient,
                 watchlistService,
                 orderService,
                 30,
@@ -70,7 +65,7 @@ class AuctionServiceTest {
     void acceptBid_rejectsSellerSelfBid() {
         when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(liveAuction));
 
-        assertThatThrownBy(() -> auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("20.00"), "seller-1"))
+        assertThatThrownBy(() -> auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("20.00"), "seller-1", "nome"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Seller cannot bid");
 
@@ -81,7 +76,7 @@ class AuctionServiceTest {
     void acceptBid_rejectsBelowMinimumIncrement() {
         when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(liveAuction));
 
-        assertThatThrownBy(() -> auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("10.50"), "bidder-1"))
+        assertThatThrownBy(() -> auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("10.50"), "bidder-1", "nome"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("at least");
 
@@ -92,7 +87,7 @@ class AuctionServiceTest {
     void acceptBid_publishesWhenPriceUpdated() {
         when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(liveAuction));
 
-        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("20.00"), "bidder-1");
+        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("20.00"), "bidder-1", "nome");
 
         assertThat(liveAuction.getCurrentPrice()).isEqualByComparingTo("20.00");
         assertThat(liveAuction.getLeadingBidderId()).isEqualTo("bidder-1");
@@ -104,7 +99,7 @@ class AuctionServiceTest {
         liveAuction.setEndsAt(java.time.Instant.now().plusSeconds(10));
         when(auctionRepository.findByIdForUpdate(auctionId)).thenReturn(Optional.of(liveAuction));
 
-        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("20.00"), "bidder-1");
+        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("20.00"), "bidder-1", "nome");
 
         verify(auctionRepository).save(liveAuction);
         verify(eventPublisher).publish(liveAuction, AuctionEventType.AUCTION_EXTENDED);
