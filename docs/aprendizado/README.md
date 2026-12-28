@@ -15,8 +15,9 @@ Cada passo de evolução do BidFlow tem um texto curto: o problema, as opções,
    4. [Quem pode ver o quê](03-4-quem-pode-ver.md): autorização por objeto, WebSocket e dados pessoais em eventos.
 4. Arquitetura hexagonal e saga no lance, em partes:
    1. [Arquitetura hexagonal](04-1-arquitetura-hexagonal.md): núcleo, portas, adaptadores e um teste que protege o desenho.
+   2. [A saga do lance](04-2-saga-do-lance.md): dois bancos, lance pendente e repetição segura.
 
 Próximos passos planejados:
 
-4. Saga no lance (parte 2)
+4. A disputa de lances automáticos (parte 3)
 5. Redis e múltiplas réplicas
