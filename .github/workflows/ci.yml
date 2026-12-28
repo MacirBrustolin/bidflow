@@ -80,6 +80,23 @@ jobs:
           after="$(count)"
           echo "leilões antes: $before, depois: $after"
           [ "$before" -gt 0 ] && [ "$before" = "$after" ]
+      - name: Uma parada do Postgres não reinicia os serviços
+        run: |
+          pods() { kubectl get pods -n bidflow -l 'app in (auction-service,bid-service,payment-service,notification-service)' --sort-by=.metadata.name "$@"; }
+          restarts() { pods -o jsonpath='{range .items[*]}{.metadata.name} {.status.containerStatuses[0].restartCount}{"\n"}{end}'; }
+          before="$(restarts)"
+          kubectl scale deployment/postgres -n bidflow --replicas=0
+          kubectl wait --for=delete pod -n bidflow -l app=postgres --timeout=60s
+          sleep 75; pods
+          ready="$(pods -o jsonpath='{.items[*].status.containerStatuses[0].ready}')"
+          kubectl scale deployment/postgres -n bidflow --replicas=1
+          kubectl rollout status deployment/postgres -n bidflow --timeout=120s
+          [ "$(restarts)" = "$before" ] || { echo "O Kubernetes reiniciou serviços que não tinham defeito."; exit 1; }
+          # Sem o banco, nenhum pod deve receber requisições
+          [[ "$ready" != *true* ]] || { echo "Há pods recebendo requisições sem o banco."; exit 1; }
+          for d in auction-service bid-service payment-service notification-service; do kubectl rollout status "deployment/$d" -n bidflow --timeout=120s; done
+          [ "$(restarts)" = "$before" ]
+          ./scripts/smoke-test.sh
       - name: Atualizar um serviço no cluster
         run: |
           ./scripts/linux-deploy/redeploy.sh bid-service

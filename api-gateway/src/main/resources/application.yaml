@@ -16,6 +16,11 @@ spring:
     import: optional:configserver:${CONFIG_SERVER_URL:http://config-server:8888}
 
 management:
+  endpoint:
+    health:
+      # Cria /actuator/health/liveness e /actuator/health/readiness
+      probes:
+        enabled: true
   endpoints:
     web:
       exposure:

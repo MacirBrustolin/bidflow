@@ -26,7 +26,7 @@ public class SecurityConfig {
         http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers(HttpMethod.GET, "/auctions/public", "/auctions/public/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auctions/*/accept-bid").hasRole(INTERNAL_SERVICE)
                         .requestMatchers(HttpMethod.GET, "/auctions/*/snapshot-system").hasRole(INTERNAL_SERVICE)

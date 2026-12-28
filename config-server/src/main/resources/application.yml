@@ -15,6 +15,11 @@ spring:
           search-locations: file:/config-repo
 
 management:
+  endpoint:
+    health:
+      # Cria /actuator/health/liveness e /actuator/health/readiness
+      probes:
+        enabled: true
   endpoints:
     web:
       exposure:

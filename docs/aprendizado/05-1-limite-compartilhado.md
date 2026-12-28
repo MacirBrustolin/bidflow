@@ -85,8 +85,8 @@ Ninguém criou `REDIS_PORT`. Foi o Kubernetes: para cada Service do namespace, e
 - **Um item por lance na memória.** Com 30 por pessoa não pesa. Para limites de milhares, há algoritmos que guardam só dois números,
   como o *token bucket*.
 - **Um Redis só.** Se ele reiniciar, a contagem recomeça do zero. Para este dado, é aceitável.
-- **O Postgres continua na verificação de saúde.** Uma queda dele pode causar o mesmo problema de reinício. A separação entre
-  *readiness* e *liveness* fica para uma próxima parte.
+- **O Postgres continua na verificação de saúde.** Uma queda dele causa o mesmo problema de reinício. A
+  [parte 3](05-3-quando-reiniciar-um-pod.md) resolve isso.
 
 ## Exercício no cluster
 
