@@ -13,8 +13,10 @@ Cada passo de evolução do BidFlow tem um texto curto: o problema, as opções,
    2. [Lances simultâneos](03-2-lances-simultaneos.md): atualização perdida e trava de linha no banco.
    3. [Cobrar uma vez só](03-3-pagamento-uma-vez.md): duas transações, chave de idempotência e resposta que não chega.
    4. [Quem pode ver o quê](03-4-quem-pode-ver.md): autorização por objeto, WebSocket e dados pessoais em eventos.
+4. Arquitetura hexagonal e saga no lance, em partes:
+   1. [Arquitetura hexagonal](04-1-arquitetura-hexagonal.md): núcleo, portas, adaptadores e um teste que protege o desenho.
 
 Próximos passos planejados:
 
-4. Arquitetura hexagonal e saga no lance
+4. Saga no lance (parte 2)
 5. Redis e múltiplas réplicas
