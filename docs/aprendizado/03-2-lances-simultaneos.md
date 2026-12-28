@@ -39,21 +39,28 @@ passam todos por ela. A trava só protege se **todos** que gravam a usarem.
 
 Três cuidados:
 
-1. **Nenhuma chamada de rede com a linha trancada.** O encerramento pergunta ao `bid-service` *antes* da trava. Senão, um
-   `bid-service` lento pararia todos os lances do leilão.
-2. **Decidir de novo depois da trava.** O que foi lido antes pode ter mudado. Se o lance que o `bid-service` informou não é mais o
-   maior, ele não vira o vencedor.
+1. **Nenhuma chamada de rede com a linha trancada.** Senão, um serviço lento pararia todos os lances do leilão. No começo, o
+   encerramento perguntava ao `bid-service` quem venceu, *antes* da trava. Hoje ele não pergunta mais (veja abaixo).
+2. **Decidir de novo depois da trava.** O que foi lido antes pode ter mudado.
 3. **Uma trava por vez.** A tarefa que encerra leilões agora usa uma transação para cada um. Isso também deixa duas réplicas rodarem
    a tarefa juntas: a segunda espera, vê que o leilão já terminou e segue.
 
 O prazo agora é conferido no próprio lance, pelo relógio. A tarefa só faz a limpeza.
 
+### A melhor chamada é a que não existe
+
+O encerramento perguntava ao `bid-service` o nome do vencedor e o id do lance. Isso trazia três problemas: a chamada não tinha tempo
+limite, a resposta podia já estar velha, e o encerramento automático não podia perguntar, porque não tem o token de um usuário. Os
+pedidos dele saíam sem o nome de quem comprou.
+
+A solução não foi um tempo limite, e sim guardar o que faltava. Desde a [saga do lance](04-2-saga-do-lance.md), o `auction-service`
+registra cada lance aceito em `accepted_bids`. Agora o pedido de aceite traz também o nome, e o encerramento lê tudo do próprio banco, na
+mesma transação. O preço é ter o nome guardado em dois serviços: se a pessoa mudar de nome, o leilão antigo mostra o anterior.
+
 ## O que isso custa
 
 - **Os lances do mesmo leilão entram em fila.** Cada um espera o anterior gravar, o que leva poucos milissegundos. Leilões
   diferentes não se esperam.
-- **O nome do vencedor pode faltar.** Se um lance entrar bem no meio do encerramento, o pedido sai com o comprador e o valor certos,
-  mas sem o nome, como já acontece no encerramento automático.
 - **O problema entre serviços continua.** A trava vale dentro do banco do `auction-service`. Se ele aceitar o preço e o
   `bid-service` falhar ao gravar o lance, sobra um preço sem lance. Nenhuma trava resolve isso, porque são dois bancos. É o assunto
   da saga, no passo 4.
