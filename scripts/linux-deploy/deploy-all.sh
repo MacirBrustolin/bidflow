@@ -70,6 +70,10 @@ kubectl apply -f "$k8s_dir/keycloak/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/keycloak/service.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/keycloak/ingress.yaml" -n bidflow
 kubectl wait --for=condition=available --timeout=600s deployment/keycloak -n bidflow
+# A finished Job cannot be changed, so the previous one is removed first
+kubectl delete job keycloak-sync-realm -n bidflow --ignore-not-found
+kubectl apply -f "$k8s_dir/keycloak/sync-realm-job.yaml" -n bidflow
+kubectl wait --for=condition=complete --timeout=180s job/keycloak-sync-realm -n bidflow
 
 # Deploy Config Server
 echo "Deploying Config Server..."
@@ -101,6 +105,7 @@ kubectl wait --for=condition=Ready kafkatopic --all -n kafka --timeout=120s
 echo "Deploying BidFlow microservices..."
 kubectl apply -f "$k8s_dir/auction-service/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/auction-service/service.yaml" -n bidflow
+kubectl apply -f "$k8s_dir/bid-service/secret.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/bid-service/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/bid-service/service.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/notification-service/deployment.yaml" -n bidflow

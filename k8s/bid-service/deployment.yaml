@@ -38,6 +38,13 @@ spec:
               value: http://keycloak.local/realms/bidflow
             - name: KEYCLOAK_JWK_SET_URI
               value: http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs
+            - name: KEYCLOAK_TOKEN_URI
+              value: http://keycloak:8080/realms/bidflow/protocol/openid-connect/token
+            - name: BID_SERVICE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: bid-service-secret
+                  key: KEYCLOAK_CLIENT_SECRET
             - name: AUCTION_SERVICE_URL
               value: http://auction-service:8080
           readinessProbe:
