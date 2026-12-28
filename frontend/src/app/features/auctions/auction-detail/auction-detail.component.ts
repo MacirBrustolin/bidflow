@@ -377,6 +377,10 @@ export class AuctionDetailComponent implements OnInit, OnDestroy {
       next: (bid) => {
         this.placingBid.set(false);
         this.pendingBidKey = null;
+        if (bid.status === 'PENDING') {
+          this.actionError.set('Bid received, but the auction is slow to answer. It will show up here if it is accepted.');
+          return;
+        }
         this.upsertBid(bid);
         this.patchAuctionFromBid(bid.amount, bid.bidderId);
         if (maxAmount != null) {
