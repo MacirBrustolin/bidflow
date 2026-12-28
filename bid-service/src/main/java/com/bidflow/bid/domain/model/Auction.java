@@ -1,0 +1,46 @@
+package com.bidflow.bid.domain.model;
+
+import com.bidflow.bid.domain.exception.BidRejectedException;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+/**
+ * O leilão como o bid-service precisa dele. O dono desses dados é o auction-service, e esta é uma cópia do momento da
+ * consulta: pode já ter mudado quando o lance for enviado.
+ */
+public record Auction(
+        UUID id,
+        String title,
+        String status,
+        BigDecimal currentPrice,
+        BigDecimal minBidIncrement,
+        String leadingBidderId,
+        String leadingBidderUsername
+) {
+
+    public boolean isLive() {
+        return "LIVE".equals(status);
+    }
+
+    public boolean hasEnded() {
+        return "ENDED".equals(status);
+    }
+
+    public BigDecimal minimumNextBid() {
+        var increment = minBidIncrement != null ? minBidIncrement : BigDecimal.ONE;
+        return currentPrice.add(increment);
+    }
+
+    public void requireLive() {
+        if (!isLive()) {
+            throw new BidRejectedException("Auction is not live");
+        }
+    }
+
+    public void requireMinimum(BigDecimal amount) {
+        if (amount.compareTo(minimumNextBid()) < 0) {
+            throw new BidRejectedException("Bid must be at least " + minimumNextBid());
+        }
+    }
+}

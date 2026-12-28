@@ -8,7 +8,7 @@ Kafka):
 | Service                  | Responsibility                                  | Keycloak roles        |
 |--------------------------|-------------------------------------------------|-----------------------|
 | **auction-service**      | Create/manage auctions, start/end live sessions | `SELLER`, `ADMIN`     |
-| **bid-service**          | Place bids, list bid history                    | `BIDDER`, `ADMIN`     |
+| **bid-service**          | Place bids, list bid history (hexagonal architecture) | `BIDDER`, `ADMIN`     |
 | **notification-service** | Kafka → WebSocket (STOMP) for the UI            | JWT required on STOMP CONNECT |
 | **payment-service**      | Checkout payments (hexagonal architecture)      | `BIDDER`, `ADMIN` (buyer pays) |
 
