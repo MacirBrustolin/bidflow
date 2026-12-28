@@ -1,0 +1,14 @@
+# Pedido de disco. No Kind, a StorageClass "standard" cria uma pasta dentro do nó.
+# Os dados sobrevivem à recriação do pod, mas não à do cluster (kind delete cluster).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+  namespace: bidflow
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard
+  resources:
+    requests:
+      storage: 2Gi

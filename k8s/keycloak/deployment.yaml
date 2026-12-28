@@ -46,6 +46,13 @@ spec:
                 secretKeyRef:
                   name: keycloak-secret
                   key: KC_DB_PASSWORD
+          readinessProbe:
+            # Só fica pronto depois de importar o realm. O gateway consulta esse endereço ao iniciar.
+            httpGet:
+              path: /realms/bidflow
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 5
           volumeMounts:
             - name: keycloak-realm
               mountPath: /opt/keycloak/data/import
