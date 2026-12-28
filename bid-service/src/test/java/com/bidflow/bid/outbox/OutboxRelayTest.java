@@ -1,6 +1,7 @@
 package com.bidflow.bid.outbox;
 
 import com.bidflow.bid.messaging.BidPlacedEvent;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -10,6 +11,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.MDC;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -38,7 +40,7 @@ class OutboxRelayTest {
     @Test
     void quandoOEnvioSeRepete_oIdDoEventoEOMesmo() {
         var id = UUID.randomUUID();
-        var message = new OutboxMessage("topico", "chave", BidPlacedEvent.class.getName(), "{}");
+        var message = new OutboxMessage("topico", "chave", BidPlacedEvent.class.getName(), "{}", null);
         ReflectionTestUtils.setField(message, "id", id);
         // Como se o serviço caísse depois de enviar e antes de confirmar no banco: a linha volta como pendente
         when(repository.findTop50ByPublishedAtIsNullOrderByPositionAsc()).thenReturn(List.of(message));
@@ -79,6 +81,29 @@ class OutboxRelayTest {
     }
 
     @Test
+    void oIdDaRequisicaoChegaAoEvento_mesmoPublicadoPorOutraThread() {
+        var saved = ArgumentCaptor.forClass(OutboxMessage.class);
+        MDC.put("correlationId", "requisicao-1");
+        new OutboxService(repository, JsonMapper.builder().findAndAddModules().build())
+                .enqueue("topico", "chave", event());
+        // A requisição HTTP terminou. O relay roda depois, em uma tarefa agendada, sem esse contexto.
+        MDC.clear();
+        verify(repository).save(saved.capture());
+        ReflectionTestUtils.setField(saved.getValue(), "id", UUID.randomUUID());
+        when(repository.tryLock(OutboxRelay.RELAY_LOCK_ID)).thenReturn(true);
+        when(repository.findTop50ByPublishedAtIsNullOrderByPositionAsc()).thenReturn(List.of(saved.getValue()));
+        when(kafkaTemplate.send(sent.capture())).thenReturn(CompletableFuture.completedFuture(null));
+
+        new OutboxRelay(repository, kafkaTemplate, JsonMapper.builder().findAndAddModules().build(),
+                new SimpleMeterRegistry(), 1000).publishPending();
+
+        var header = sent.getValue().headers().lastHeader("X-Correlation-Id");
+        assertThat(header).isNotNull();
+        assertThat(new String(header.value())).isEqualTo("requisicao-1");
+        assertThat(MDC.get("correlationId")).as("não vaza para a próxima tarefa").isNull();
+    }
+
+    @Test
     void quandoOutraReplicaTemATrava_naoPublicaNada() {
         when(repository.tryLock(OutboxRelay.RELAY_LOCK_ID)).thenReturn(false);
 
@@ -88,6 +113,14 @@ class OutboxRelayTest {
         verifyNoInteractions(kafkaTemplate);
     }
 
+    private static BidPlacedEvent event() {
+        try {
+            return JsonMapper.builder().build().readValue("{}", BidPlacedEvent.class);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
     private List<UUID> sentIds() {
         return sent.getAllValues().stream()
                 .map(record -> UUID.fromString(new String(record.headers().lastHeader("event-id").value())))
@@ -95,7 +128,7 @@ class OutboxRelayTest {
     }
 
     private static OutboxMessage message(String key) {
-        var message = new OutboxMessage("topico", key, BidPlacedEvent.class.getName(), "{}");
+        var message = new OutboxMessage("topico", key, BidPlacedEvent.class.getName(), "{}", null);
         ReflectionTestUtils.setField(message, "id", UUID.randomUUID());
         return message;
     }

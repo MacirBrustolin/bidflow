@@ -1,5 +1,6 @@
 package com.bidflow.auction.client;
 
+import com.bidflow.auction.config.CorrelationClientInterceptor;
 import com.bidflow.auction.domain.dto.LeaderBid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -17,6 +18,7 @@ public class BidClient {
     public BidClient(@Value("${bidflow.bid-service.base-url}") String baseUrl) {
         this.restClient = RestClient.builder()
                 .baseUrl(baseUrl)
+                .requestInterceptor(new CorrelationClientInterceptor())
                 .build();
     }
 

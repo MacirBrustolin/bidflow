@@ -1,11 +1,13 @@
 package com.bidflow.bid.outbox;
 
+import com.bidflow.bid.config.CorrelationIdFilter;
 import com.bidflow.bid.messaging.BidPlacedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -60,6 +62,7 @@ public class OutboxRelay {
                 // Um evento anterior desta chave falhou. Este espera, para não passar na frente.
                 continue;
             }
+            MDC.put(CorrelationIdFilter.MDC_KEY, message.getCorrelationId());
             try {
                 if (!BidPlacedEvent.class.getName().equals(message.getPayloadType())) {
                     log.warn("Skipping unknown outbox payload type {}", message.getPayloadType());
@@ -70,13 +73,19 @@ public class OutboxRelay {
                 var record = new ProducerRecord<>(message.getTopic(), message.getMessageKey(), event);
                 // O id da linha não muda se o envio se repetir, e é por ele que o consumidor reconhece a repetição
                 record.headers().add(EVENT_ID_HEADER, message.getId().toString().getBytes(StandardCharsets.UTF_8));
+                if (message.getCorrelationId() != null) {
+                    record.headers().add(CorrelationIdFilter.HEADER, message.getCorrelationId().getBytes(StandardCharsets.UTF_8));
+                }
                 kafkaTemplate.send(record).get(sendTimeoutMs, TimeUnit.MILLISECONDS);
                 message.markPublished();
+                log.info("Published event {} to {}", message.getId(), message.getTopic());
                 meterRegistry.counter("bidflow.outbox.publish", "result", "success").increment();
             } catch (Exception ex) {
                 blockedKeys.add(message.getMessageKey());
                 meterRegistry.counter("bidflow.outbox.publish", "result", "failure").increment();
                 log.error("Failed to publish outbox message {}", message.getId(), ex);
+            } finally {
+                MDC.remove(CorrelationIdFilter.MDC_KEY);
             }
         }
     }
