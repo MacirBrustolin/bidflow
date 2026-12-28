@@ -13,6 +13,10 @@ spring:
         jwt:
           issuer-uri: http://integration.test/realms/bidflow
           jwk-set-uri: http://integration.test/realms/bidflow/protocol/openid-connect/certs
+      client:
+        registration:
+          bid-service:
+            client-secret: segredo-de-teste
   jpa:
     hibernate:
       ddl-auto: validate

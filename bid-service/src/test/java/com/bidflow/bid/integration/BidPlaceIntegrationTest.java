@@ -67,6 +67,7 @@ class BidPlaceIntegrationTest {
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("bidflow.auction-service.base-url", wireMock::baseUrl);
+        registry.add("spring.security.oauth2.client.provider.keycloak.token-uri", () -> wireMock.baseUrl() + "/token");
     }
 
     @Autowired
@@ -104,6 +105,10 @@ class BidPlaceIntegrationTest {
                 }
             """.formatted(auctionId)))
         );
+        wireMock.stubFor(WireMock.post("/token")
+                .willReturn(WireMock.okJson("""
+                        {"access_token": "token-do-bid-service", "token_type": "Bearer", "expires_in": 300}
+                        """)));
         wireMock.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlMatching("/auctions/.*/accept-bid"))
                 .willReturn(aResponse()
                         .withStatus(200)
@@ -133,6 +138,27 @@ class BidPlaceIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.amount").value(125.00))
                 .andExpect(jsonPath("$.bidderId").value("bidder-1"));
+    }
+
+    /**
+     * O lance é aceito em nome do serviço, que informa quem é o autor. O token do usuário não abre essa rota.
+     */
+    @Test
+    void aceitaOLanceComAIdentidadeDoServico() throws Exception {
+        mockMvc.perform(post("/bids")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "Bearer bidder")
+                        .content("""
+                                {"auctionId": "%s", "amount": 125.00}
+                                """.formatted(auctionId))
+                        .with(bidderAuth()))
+                .andExpect(status().isCreated());
+
+        wireMock.verify(1, postRequestedFor(urlMatching("/auctions/.*/accept-bid"))
+                .withHeader("Authorization", WireMock.equalTo("Bearer token-do-bid-service"))
+                .withRequestBody(WireMock.matchingJsonPath("$.bidderId", WireMock.equalTo("bidder-1"))));
+        wireMock.verify(WireMock.getRequestedFor(urlMatching("/auctions/.*/snapshot-system"))
+                .withHeader("Authorization", WireMock.equalTo("Bearer token-do-bid-service")));
     }
 
     @Test

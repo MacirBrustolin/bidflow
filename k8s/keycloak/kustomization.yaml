@@ -8,6 +8,9 @@ configMapGenerator:
   - name: keycloak-realm
     files:
       - realm/bidflow-realm.json
+  - name: keycloak-sync-realm
+    files:
+      - sync-realm.sh
 
 generatorOptions:
   # Sem o hash no nome, os Deployments continuam apontando para o mesmo ConfigMap.

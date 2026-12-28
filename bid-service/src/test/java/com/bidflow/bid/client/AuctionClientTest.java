@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
+import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpRequestInterceptor;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -36,7 +37,10 @@ class AuctionClientTest {
         try {
             MDC.put("correlationId", "requisicao-1");
 
-            new AuctionClient("http://localhost:" + server.getAddress().getPort()).getAuction(UUID.randomUUID(), "Bearer t");
+            new AuctionClient(
+                    "http://localhost:" + server.getAddress().getPort(),
+                    new OAuth2ClientHttpRequestInterceptor(request -> null)
+            ).getAuction(UUID.randomUUID(), "Bearer t");
 
             assertThat(received).hasValue("requisicao-1");
         } finally {

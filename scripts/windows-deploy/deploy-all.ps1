@@ -76,6 +76,10 @@ kubectl apply -f (Join-Path $k8sDir "keycloak\deployment.yaml") -n bidflow
 kubectl apply -f (Join-Path $k8sDir "keycloak\service.yaml") -n bidflow
 kubectl apply -f (Join-Path $k8sDir "keycloak\ingress.yaml") -n bidflow
 kubectl wait --for=condition=available --timeout=600s deployment/keycloak -n bidflow
+# A finished Job cannot be changed, so the previous one is removed first
+kubectl delete job keycloak-sync-realm -n bidflow --ignore-not-found
+kubectl apply -f (Join-Path $k8sDir "keycloak\sync-realm-job.yaml") -n bidflow
+kubectl wait --for=condition=complete --timeout=180s job/keycloak-sync-realm -n bidflow
 
 # Deploy Config Server
 Write-Host "Deploying Config Server..." -ForegroundColor Yellow
@@ -107,6 +111,7 @@ kubectl wait --for=condition=Ready kafkatopic --all -n kafka --timeout=120s
 Write-Host "Deploying BidFlow microservices..." -ForegroundColor Yellow
 kubectl apply -f (Join-Path $k8sDir "auction-service\deployment.yaml") -n bidflow
 kubectl apply -f (Join-Path $k8sDir "auction-service\service.yaml") -n bidflow
+kubectl apply -f (Join-Path $k8sDir "bid-service\secret.yaml") -n bidflow
 kubectl apply -f (Join-Path $k8sDir "bid-service\deployment.yaml") -n bidflow
 kubectl apply -f (Join-Path $k8sDir "bid-service\service.yaml") -n bidflow
 kubectl apply -f (Join-Path $k8sDir "notification-service\deployment.yaml") -n bidflow

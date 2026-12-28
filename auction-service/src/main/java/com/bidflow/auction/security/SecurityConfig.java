@@ -16,6 +16,11 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    /**
+     * Papel que o Keycloak dá à conta de um serviço, e a nenhuma pessoa, nem ao ADMIN.
+     */
+    private static final String INTERNAL_SERVICE = "INTERNAL_SERVICE";
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
@@ -23,8 +28,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers(HttpMethod.GET, "/auctions/public", "/auctions/public/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/auctions/*/accept-bid-system").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/auctions/*/snapshot-system").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auctions/*/accept-bid").hasRole(INTERNAL_SERVICE)
+                        .requestMatchers(HttpMethod.GET, "/auctions/*/snapshot-system").hasRole(INTERNAL_SERVICE)
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .anyRequest().authenticated()
                 )

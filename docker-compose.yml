@@ -95,6 +95,8 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: keycloak-password
+      # Testa a conexão antes de usá-la, para não falhar depois que o Postgres reinicia.
+      QUARKUS_DATASOURCE_JDBC_FOREGROUND_VALIDATION_INTERVAL: 1S
       KEYCLOAK_ADMIN: admin
       KEYCLOAK_ADMIN_PASSWORD: admin
     ports:
@@ -164,10 +166,33 @@ services:
       <<: *spring-healthcheck
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/actuator/health"]
 
+  # Atualiza o realm e termina. No Kubernetes, quem faz isso é k8s/keycloak/sync-realm-job.yaml.
+  keycloak-init:
+    profiles: [apps]
+    image: quay.io/keycloak/keycloak:25.0.6
+    entrypoint: ["bash", "/scripts/sync-realm.sh"]
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    volumes:
+      - ./k8s/keycloak/realm:/realm:ro
+      - ./k8s/keycloak/sync-realm.sh:/scripts/sync-realm.sh:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
   bid-service:
     <<: *spring-service
     build: ./bid-service
     image: bidflow/bid-service:compose
+    environment:
+      <<: *spring-env
+      BID_SERVICE_CLIENT_SECRET: bid-service-secret
+    depends_on:
+      <<: *spring-depends-on
+      keycloak-init:
+        condition: service_completed_successfully
 
   payment-service:
     <<: *spring-service

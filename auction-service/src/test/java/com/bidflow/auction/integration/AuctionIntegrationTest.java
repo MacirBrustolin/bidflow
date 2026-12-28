@@ -4,8 +4,9 @@ import com.bidflow.auction.domain.events.AuctionEvent;
 import com.bidflow.auction.presentation.dto.CreateAuctionRequest;
 import com.bidflow.auction.repository.AuctionRepository;
 import com.bidflow.auction.service.AuctionService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -31,9 +32,11 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -53,8 +56,6 @@ class AuctionIntegrationTest {
     AuctionRepository auctionRepository;
     @Autowired
     AuctionService auctionService;
-    @Autowired
-    ObjectMapper objectMapper;
     @MockitoBean
     KafkaTemplate<String, AuctionEvent> kafkaTemplate;
 
@@ -89,47 +90,72 @@ class AuctionIntegrationTest {
                 .build();
     }
 
+    private static SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor serviceAuth() {
+        return jwt().authorities(new SimpleGrantedAuthority("ROLE_INTERNAL_SERVICE"));
+    }
+
+    private UUID liveAuction() {
+        var auction = auctionService.create(
+                new CreateAuctionRequest(
+                        "Integration watch", null, new BigDecimal("100.00"), new BigDecimal("10.00"), null, null),
+                "seller-1",
+                "seller1"
+        );
+        return auctionService.start(auction.getId(), sellerJwt()).getId();
+    }
+
+    private BigDecimal currentPrice(UUID auctionId) {
+        return auctionRepository.findById(auctionId).orElseThrow().getCurrentPrice();
+    }
+
     @Test
-    void createStartAndAcceptBid_enforcesMinimumIncrement() throws Exception {
-        var createResponse = mockMvc.perform(post("/auctions")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "title": "Integration watch",
-                                  "description": "Test lot",
-                                  "startingPrice": 100.00,
-                                  "minBidIncrement": 10.00
-                                }
-                                """)
-                        .header("Authorization", "Bearer seller")
-                        .with(sellerAuth()))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("DRAFT"))
-                .andReturn();
-
-        var auctionId = objectMapper.readTree(createResponse.getResponse().getContentAsString())
-                .get("id")
-                .asText();
-
-        mockMvc.perform(post("/auctions/{id}/start", auctionId).with(sellerAuth()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("LIVE"));
+    void acceptBid_enforcesMinimumIncrement() throws Exception {
+        var auctionId = liveAuction();
 
         mockMvc.perform(post("/auctions/{id}/accept-bid", auctionId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"amount\": 105.00}")
-                        .header("Authorization", "Bearer bidder")
-                        .with(bidderAuth()))
+                        .content("{\"amount\": 105.00, \"bidderId\": \"bidder-1\"}")
+                        .with(serviceAuth()))
                 .andExpect(status().isConflict());
 
         mockMvc.perform(post("/auctions/{id}/accept-bid", auctionId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"amount\": 110.00}")
-                        .header("Authorization", "Bearer bidder")
-                        .with(bidderAuth()))
+                        .content("{\"amount\": 110.00, \"bidderId\": \"bidder-1\"}")
+                        .with(serviceAuth()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentPrice").value(110.00))
                 .andExpect(jsonPath("$.leadingBidderId").value("bidder-1"));
+    }
+
+    /**
+     * O cabeçalho era a única proteção da rota, e qualquer pessoa pode enviá-lo.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"accept-bid", "accept-bid-system"})
+    void umUsuarioNaoAceitaLanceEmNomeDeOutro(String route) throws Exception {
+        var auctionId = liveAuction();
+
+        mockMvc.perform(post("/auctions/{id}/" + route, auctionId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 900.00, \"bidderId\": \"vitima\"}")
+                        .header("X-Bidflow-Internal-Service", "bid-service")
+                        .with(bidderAuth()))
+                .andExpect(status().is4xxClientError());
+
+        assertThat(currentPrice(auctionId)).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void asRotasInternasExigemAIdentidadeDeUmServico() throws Exception {
+        var auctionId = liveAuction();
+
+        mockMvc.perform(get("/auctions/{id}/snapshot-system", auctionId)
+                        .header("X-Bidflow-Internal-Service", "bid-service"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/auctions/{id}/snapshot-system", auctionId).with(bidderAuth()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/auctions/{id}/snapshot-system", auctionId).with(serviceAuth()))
+                .andExpect(status().isOk());
     }
 
     @Test

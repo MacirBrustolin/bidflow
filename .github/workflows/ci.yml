@@ -134,6 +134,23 @@ jobs:
             kubectl logs -n bidflow "deployment/$service" --tail=-1 > log.txt
             grep -E 'ci-rastreio.*(Received|Published) event' log.txt
           done
+      - name: Um usuário não aceita lances no lugar do bid-service
+        run: |
+          login() { curl -fsS http://app.local/auth/realms/bidflow/protocol/openid-connect/token -d grant_type=password -d client_id=bidflow-web -d "username=$1" -d password=password | jq -er .access_token; }
+          api() { curl -fsS -H "Authorization: Bearer $1" -H 'Content-Type: application/json' "${@:3}" "http://app.local/api$2"; }
+          seller="$(login seller1)"; bidder="$(login bidder1)"; admin="$(login admin1)"
+          auction="$(api "$seller" /auctions -d '{"title":"CI","startingPrice":100,"minBidIncrement":10}' | jq -er .id)"
+          api "$seller" "/auctions/$auction/start" -X POST > /dev/null
+          for token in "$bidder" "$admin"; do
+            status="$(curl -s -o /dev/null -w '%{http_code}' "http://app.local/api/auctions/$auction/accept-bid" -H "Authorization: Bearer $token" \
+              -H 'X-Bidflow-Internal-Service: bid-service' -H 'Content-Type: application/json' -d '{"amount":900,"bidderId":"vitima"}')"
+            echo "lance forjado: $status"; [ "$status" = 403 ]
+          done
+          # O bid-service continua aceitando, inclusive o lance automático: 150 com teto de 300 responde a 200 com 210
+          api "$bidder" /bids -d "{\"auctionId\":\"$auction\",\"amount\":150,\"maxAmount\":300}" > /dev/null
+          api "$admin" /bids -d "{\"auctionId\":\"$auction\",\"amount\":200}" > /dev/null
+          price="$(api "$bidder" "/auctions/$auction" | jq .currentPrice)"
+          echo "preço: $price"; jq -en "$price == 210" > /dev/null
       - name: Sintaxe do deploy-all.ps1
         shell: pwsh
         run: |

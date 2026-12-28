@@ -24,6 +24,10 @@ spec:
           env:
             - name: KC_DB
               value: postgres
+            # Testa a conexão parada há mais de 1 s antes de usá-la. Sem isso, quando o pod do Postgres é recriado,
+            # o Keycloak usa conexões mortas e recusa os primeiros pedidos de token.
+            - name: QUARKUS_DATASOURCE_JDBC_FOREGROUND_VALIDATION_INTERVAL
+              value: 1S
             - name: KC_DB_URL
               value: jdbc:postgresql://postgres.bidflow.svc.cluster.local:5432/keycloak
             - name: KEYCLOAK_ADMIN
@@ -47,7 +51,7 @@ spec:
                   name: keycloak-secret
                   key: KC_DB_PASSWORD
           readinessProbe:
-            # Só fica pronto depois de importar o realm. O gateway consulta esse endereço ao iniciar.
+            # Só fica pronto depois de importar o realm, sem o qual ninguém consegue entrar.
             httpGet:
               path: /realms/bidflow
               port: 8080

@@ -39,6 +39,18 @@ spring:
         jwt:
           issuer-uri: ${KEYCLOAK_ISSUER_URI:http://keycloak.local/realms/bidflow}
           jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs}
+      # Identidade do próprio bid-service, para as rotas internas do auction-service
+      client:
+        provider:
+          keycloak:
+            token-uri: ${KEYCLOAK_TOKEN_URI:http://keycloak:8080/realms/bidflow/protocol/openid-connect/token}
+        registration:
+          bid-service:
+            provider: keycloak
+            authorization-grant-type: client_credentials
+            client-id: bid-service
+            # Sem valor padrão: sem o segredo, o serviço nem inicia
+            client-secret: ${BID_SERVICE_CLIENT_SECRET}
 
 bidflow:
   bid:
