@@ -217,10 +217,20 @@ public class Auction {
         this.winningBidId = winningBidId;
     }
 
-    public void recordWinningBid(UUID bidId, String bidderId) {
-        this.winningBidId = bidId;
-        this.winningBidderId = bidderId;
+    public void acceptBid(BigDecimal amount, String bidderId) {
+        this.currentPrice = amount;
         this.leadingBidderId = bidderId;
+    }
+
+    public boolean isWonBy(String bidderId, BigDecimal amount) {
+        return bidderId.equals(winningBidderId) && amount.compareTo(currentPrice) == 0;
+    }
+
+    /**
+     * O prazo vale pelo relógio, e não pela tarefa que encerra os leilões vencidos, que passa a cada 5 segundos.
+     */
+    public boolean isPastDeadline(Instant now) {
+        return endsAt != null && !endsAt.isAfter(now);
     }
 
     public boolean isOwnedBy(String userId) {

@@ -3,6 +3,7 @@ package com.bidflow.auction.integration;
 import com.bidflow.auction.domain.events.AuctionEvent;
 import com.bidflow.auction.presentation.dto.CreateAuctionRequest;
 import com.bidflow.auction.repository.AuctionRepository;
+import com.bidflow.auction.service.AuctionExpiryScheduler;
 import com.bidflow.auction.service.AuctionService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -159,7 +160,7 @@ class AuctionIntegrationTest {
     }
 
     @Test
-    void endExpiredAuctions_closesLiveAuctionPastEndsAt() {
+    void expiryScheduler_closesLiveAuctionPastEndsAt() {
         var auction = auctionService.create(
                 new CreateAuctionRequest(
                         "Timed lot",
@@ -177,9 +178,8 @@ class AuctionIntegrationTest {
         managed.setEndsAt(Instant.now().minus(1, ChronoUnit.SECONDS));
         auctionRepository.save(managed);
 
-        var closed = auctionService.endExpiredAuctions();
+        new AuctionExpiryScheduler(auctionService).closeExpiredAuctions();
 
-        assertThat(closed).isEqualTo(1);
         assertThat(auctionRepository.findById(auction.getId()).orElseThrow().getStatus().name())
                 .isEqualTo("ENDED");
     }
