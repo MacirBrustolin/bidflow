@@ -95,7 +95,10 @@ public class NotificationDispatchService {
     ) {
         var saved = repository.save(UserNotification.create(userId, type, title, body, auctionId, orderId));
         userBroadcaster.push(saved);
-        var email = userDirectory.emailForUsername(username);
-        emailDeliveryService.send(email, "[BidFlow] " + title, body);
+        if (emailDeliveryService == null) {
+            // app.email.enabled=false: o usuário recebe só a notificação na tela
+            return;
+        }
+        emailDeliveryService.send(userDirectory.emailForUsername(username), "[BidFlow] " + title, body);
     }
 }

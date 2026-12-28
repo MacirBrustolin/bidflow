@@ -1,6 +1,7 @@
 package com.bidflow.notification.websocket;
 
 import com.bidflow.notification.domain.UserNotification;
+import com.bidflow.notification.web.dto.NotificationResponse;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
@@ -20,15 +21,8 @@ public class UserNotificationBroadcaster {
                 "/topic/users." + notification.getUserId(),
                 Map.of(
                         "type", "USER_NOTIFICATION",
-                        "notification", Map.of(
-                                "id", notification.getId(),
-                                "title", notification.getTitle(),
-                                "body", notification.getBody(),
-                                "auctionId", notification.getAuctionId(),
-                                "orderId", notification.getOrderId(),
-                                "read", notification.isRead(),
-                                "createdAt", notification.getCreatedAt()
-                        )
+                        // Mesmo formato da API REST. Um Map.of aqui lançaria erro quando orderId é nulo.
+                        "notification", NotificationResponse.from(notification)
                 )
         );
     }
