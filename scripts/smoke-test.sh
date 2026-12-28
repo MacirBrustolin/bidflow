@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Percorre o caminho feliz do BidFlow: login -> leilão -> lance -> encerramento -> pagamento.
-# Requisitos: bash, curl, jq e o ambiente no ar (docker compose --profile apps up -d --build --wait).
+# Requisitos: bash, curl, jq e o ambiente no ar.
+#   Kind (padrão):  ./scripts/smoke-test.sh
+#   Docker Compose: BASE_URL=http://localhost:4200 ./scripts/smoke-test.sh
 set -euo pipefail
 
-BASE_URL="${BASE_URL:-http://localhost:4200}"
+BASE_URL="${BASE_URL:-http://app.local}"
 
 step() { echo "==> $*"; }
 fail() { echo "FALHOU: $*" >&2; exit 1; }

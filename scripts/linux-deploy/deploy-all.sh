@@ -25,7 +25,7 @@ if ! command -v helm >/dev/null 2>&1; then
 fi
 
 # Install ingress-nginx for kind
-kubectl apply -f "https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml"
+kubectl apply -f "https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/static/provider/kind/deploy.yaml"
 kubectl rollout status deployment/ingress-nginx-controller -n ingress-nginx --timeout=300s
 kubectl wait --for=condition=available deployment/ingress-nginx-controller -n ingress-nginx --timeout=300s
 
@@ -37,6 +37,13 @@ helm upgrade --install headlamp headlamp/headlamp --namespace kube-system --crea
 kubectl wait --for=condition=available deployment/headlamp -n kube-system --timeout=180s
 kubectl apply -f "$k8s_dir/headlamp/ingress.yaml"
 kubectl apply -f "$k8s_dir/headlamp/admin-user.yaml"
+
+# On a cluster that already runs BidFlow, the manifests may not change, so the pods must be
+# restarted at the end to pick up the new images and configuration.
+already_deployed=false
+if kubectl get deployment/api-gateway -n bidflow >/dev/null 2>&1; then
+  already_deployed=true
+fi
 
 # Build and load images
 echo "Building and loading images..."
@@ -50,9 +57,10 @@ kubectl apply -f "$namespace_file"
 echo "Deploying Postgres..."
 kubectl apply -f "$k8s_dir/postgres/secret.yaml" -n bidflow
 kubectl apply -k "$k8s_dir/postgres"
+kubectl apply -f "$k8s_dir/postgres/pvc.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/postgres/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/postgres/service.yaml" -n bidflow
-kubectl wait --for=condition=available --timeout=120s deployment/postgres -n bidflow
+kubectl wait --for=condition=available --timeout=300s deployment/postgres -n bidflow
 
 # Deploy Keycloak
 echo "Deploying Keycloak..."
@@ -61,7 +69,7 @@ kubectl apply -k "$k8s_dir/keycloak"
 kubectl apply -f "$k8s_dir/keycloak/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/keycloak/service.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/keycloak/ingress.yaml" -n bidflow
-kubectl wait --for=condition=available --timeout=180s deployment/keycloak -n bidflow
+kubectl wait --for=condition=available --timeout=600s deployment/keycloak -n bidflow
 
 # Deploy Config Server
 echo "Deploying Config Server..."
@@ -69,7 +77,7 @@ kubectl apply -k "$k8s_dir/config-server"
 kubectl apply -f "$k8s_dir/config-server/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/config-server/service.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/config-server/ingress.yaml" -n bidflow
-kubectl wait --for=condition=available --timeout=120s deployment/config-server -n bidflow
+kubectl wait --for=condition=available --timeout=300s deployment/config-server -n bidflow
 
 # Deploy API Gateway
 echo "Deploying API Gateway..."
@@ -77,16 +85,17 @@ kubectl apply -f "$k8s_dir/api-gateway/configmap.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/api-gateway/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/api-gateway/service.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/api-gateway/ingress.yaml" -n bidflow
-kubectl wait --for=condition=available --timeout=120s deployment/api-gateway -n bidflow
+kubectl wait --for=condition=available --timeout=300s deployment/api-gateway -n bidflow
 
 # Deploy Strimzi operator + Kafka
 echo "Deploying Strimzi operator and Kafka cluster..."
 kubectl create namespace kafka --dry-run=client -o yaml | kubectl apply -f -
-kubectl apply -f "https://strimzi.io/install/latest?namespace=kafka" -n kafka
-kubectl rollout status deployment/strimzi-cluster-operator -n kafka --timeout=120s
+kubectl apply -k "$k8s_dir/kafka/operator"
+kubectl rollout status deployment/strimzi-cluster-operator -n kafka --timeout=300s
 kubectl apply -f "$k8s_dir/kafka/deployment.yaml"
-kubectl wait --for=condition=Ready kafka/kafka-cluster -n kafka --timeout=120s
+kubectl wait --for=condition=Ready kafka/kafka-cluster -n kafka --timeout=900s
 kubectl apply -f "$k8s_dir/kafka/topics.yaml"
+kubectl wait --for=condition=Ready kafkatopic --all -n kafka --timeout=120s
 
 # Deploy microservices
 echo "Deploying BidFlow microservices..."
@@ -98,25 +107,33 @@ kubectl apply -f "$k8s_dir/notification-service/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/notification-service/service.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/payment-service/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/payment-service/service.yaml" -n bidflow
-kubectl rollout restart deployment/config-server -n bidflow
-kubectl rollout restart deployment/api-gateway -n bidflow
-kubectl wait --for=condition=available --timeout=300s deployment/auction-service -n bidflow
-kubectl wait --for=condition=available --timeout=300s deployment/bid-service -n bidflow
-kubectl wait --for=condition=available --timeout=300s deployment/notification-service -n bidflow
-kubectl wait --for=condition=available --timeout=300s deployment/payment-service -n bidflow
+if [ "$already_deployed" = true ]; then
+  # config-server first: the other services read their configuration from it when they start
+  kubectl rollout restart deployment/config-server -n bidflow
+  kubectl rollout status deployment/config-server -n bidflow --timeout=300s
+  kubectl rollout restart deployment/api-gateway deployment/auction-service deployment/bid-service deployment/notification-service deployment/payment-service -n bidflow
+  kubectl rollout status deployment/api-gateway -n bidflow --timeout=300s
+fi
+kubectl rollout status deployment/auction-service -n bidflow --timeout=300s
+kubectl rollout status deployment/bid-service -n bidflow --timeout=300s
+kubectl rollout status deployment/notification-service -n bidflow --timeout=300s
+kubectl rollout status deployment/payment-service -n bidflow --timeout=300s
 
 # Deploy Conduktor Console
 echo "Deploying Conduktor Console..."
 kubectl apply -f "$k8s_dir/conduktor-console/deployment.yaml" -n kafka
 kubectl apply -f "$k8s_dir/conduktor-console/service.yaml" -n kafka
 kubectl apply -f "$k8s_dir/conduktor-console/ingress.yaml" -n kafka
-kubectl wait --for=condition=available deployment/conduktor-console -n kafka --timeout=120s
+kubectl wait --for=condition=available deployment/conduktor-console -n kafka --timeout=600s
 
 # Deploy Frontend
 echo "Deploying Frontend..."
 kubectl apply -f "$k8s_dir/frontend/deployment.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/frontend/service.yaml" -n bidflow
 kubectl apply -f "$k8s_dir/frontend/ingress.yaml" -n bidflow
-kubectl wait --for=condition=available --timeout=120s deployment/frontend -n bidflow
+if [ "$already_deployed" = true ]; then
+  kubectl rollout restart deployment/frontend -n bidflow
+fi
+kubectl rollout status deployment/frontend -n bidflow --timeout=120s
 
 echo "Deployment finished. App: http://app.local Conduktor Console: http://conduktor.local Keycloak: http://keycloak.local Headlamp: http://k8s.local"
