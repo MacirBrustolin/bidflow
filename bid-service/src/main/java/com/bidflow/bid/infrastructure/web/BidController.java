@@ -1,8 +1,10 @@
 package com.bidflow.bid.infrastructure.web;
 
 import com.bidflow.bid.application.dto.PlaceBidCommand;
+import com.bidflow.bid.application.dto.PlaceBidResult;
 import com.bidflow.bid.application.port.in.PlaceBidUseCase;
 import com.bidflow.bid.application.port.in.QueryBidsUseCase;
+import com.bidflow.bid.domain.model.BidStatus;
 import com.bidflow.bid.infrastructure.web.dto.BidPageResponse;
 import com.bidflow.bid.infrastructure.web.dto.BidResponse;
 import com.bidflow.bid.infrastructure.web.dto.PlaceBidRequest;
@@ -82,7 +84,14 @@ public class BidController {
                 request.maxAmount(),
                 idempotencyKey
         ));
-        var status = result.replayed() ? HttpStatus.OK : HttpStatus.CREATED;
-        return ResponseEntity.status(status).body(BidResponse.from(result.bid()));
+        return ResponseEntity.status(statusOf(result)).body(BidResponse.from(result.bid()));
+    }
+
+    /** 202 diz "recebi, mas ainda não terminei". O cliente acompanha em GET /bids/{id}. */
+    private static HttpStatus statusOf(PlaceBidResult result) {
+        if (result.bid().status() == BidStatus.PENDING) {
+            return HttpStatus.ACCEPTED;
+        }
+        return result.replayed() ? HttpStatus.OK : HttpStatus.CREATED;
     }
 }

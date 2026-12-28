@@ -4,8 +4,10 @@ import com.bidflow.bid.application.dto.BidPage;
 import com.bidflow.bid.application.port.out.BidRepositoryPort;
 import com.bidflow.bid.application.port.out.ProxyBidRepositoryPort;
 import com.bidflow.bid.domain.model.Bid;
+import com.bidflow.bid.domain.model.BidStatus;
 import com.bidflow.bid.domain.model.ProxyBid;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -26,6 +28,28 @@ class InMemoryBids implements BidRepositoryPort {
     }
 
     @Override
+    public boolean finish(Bid bid) {
+        var current = findById(bid.id()).orElseThrow();
+        if (current.status() != BidStatus.PENDING) {
+            return false;
+        }
+        saved.set(saved.indexOf(current), bid);
+        return true;
+    }
+
+    @Override
+    public List<Bid> findPendingPlacedBefore(Instant limit) {
+        return saved.stream()
+                .filter(bid -> bid.status() == BidStatus.PENDING && bid.placedAt().isBefore(limit))
+                .toList();
+    }
+
+    @Override
+    public void releaseIdempotencyKey(UUID bidId) {
+        idempotencyKeys.values().remove(bidId);
+    }
+
+    @Override
     public Optional<Bid> findById(UUID bidId) {
         return saved.stream().filter(bid -> bid.id().equals(bidId)).findFirst();
     }
@@ -33,7 +57,7 @@ class InMemoryBids implements BidRepositoryPort {
     @Override
     public Optional<Bid> findLeader(UUID auctionId) {
         return saved.stream()
-                .filter(bid -> bid.auctionId().equals(auctionId))
+                .filter(bid -> bid.auctionId().equals(auctionId) && bid.status() == BidStatus.ACCEPTED)
                 .max(Comparator.comparing(Bid::amount));
     }
 

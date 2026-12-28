@@ -1,9 +1,11 @@
 package com.bidflow.bid.integration;
 
+import com.bidflow.bid.application.port.in.RecoverPendingBidsUseCase;
 import com.bidflow.bid.infrastructure.messaging.BidPlacedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
+import com.github.tomakehurst.wiremock.http.Fault;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +25,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -37,6 +40,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -80,6 +84,9 @@ class BidPlaceIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    RecoverPendingBidsUseCase recoverPendingBids;
 
     @MockBean
     KafkaTemplate<String, BidPlacedEvent> kafkaTemplate;
@@ -243,9 +250,78 @@ class BidPlaceIntegrationTest {
                         .with(bidderAuth()))
                 .andExpect(status().isCreated());
 
-        assertThat(jdbc.queryForList("select bidder_id from bids where auction_id = ?", String.class, auctionId))
+        assertThat(jdbc.queryForList("select bidder_id from bids where auction_id = ? and status = 'ACCEPTED'", String.class, auctionId))
                 .containsExactly("bidder-1");
         wireMock.verify(2, postRequestedFor(urlMatching("/auctions/.*/accept-bid")));
+    }
+
+    /**
+     * A conexão cai depois do envio: não dá para saber se o leilão aceitou. Perder o lance aqui deixaria no leilão um
+     * preço que ninguém ofereceu.
+     */
+    @Test
+    void quandoOLeilaoNaoResponde_oLanceFicaPendente_eATarefaTermina() throws Exception {
+        wireMock.stubFor(WireMock.post(urlMatching("/auctions/.*/accept-bid"))
+                .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+
+        placeBid("chave-sem-resposta", 125).andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+
+        assertThat(statusOfBids()).containsExactly("PENDING");
+        assertThat(events()).as("ainda não aconteceu").isZero();
+
+        wireMock.stubFor(WireMock.post(urlMatching("/auctions/.*/accept-bid"))
+                .willReturn(WireMock.okJson("{\"title\": \"Auction title\", \"previousLeaderId\": \"ana\"}")));
+        jdbc.update("update bids set placed_at = placed_at - interval '1 minute' where auction_id = ?", auctionId);
+        recoverPendingBids.recover();
+        recoverPendingBids.recover();
+
+        assertThat(statusOfBids()).containsExactly("ACCEPTED");
+        assertThat(events()).isEqualTo(1);
+        var bidId = jdbc.queryForObject("select id from bids where auction_id = ?", UUID.class, auctionId);
+        wireMock.verify(WireMock.moreThanOrExactly(2), postRequestedFor(urlMatching("/auctions/.*/accept-bid"))
+                .withRequestBody(WireMock.matchingJsonPath("$.bidId", WireMock.equalTo(bidId.toString()))));
+        placeBid("chave-sem-resposta", 125).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"));
+    }
+
+    /**
+     * O site repete a chave depois de uma recusa, com outro valor. A chave não pode ficar presa ao lance recusado.
+     */
+    @Test
+    void depoisDeUmaRecusa_aMesmaChaveServeParaOutroValor() throws Exception {
+        wireMock.stubFor(WireMock.post(urlMatching("/auctions/.*/accept-bid"))
+                .withRequestBody(WireMock.matchingJsonPath("$[?(@.amount == 125)]"))
+                .willReturn(WireMock.jsonResponse("{\"message\": \"Bid must be at least 130.00\"}", 409)));
+
+        placeBid("chave-recusada", 125).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Bid must be at least 130.00"));
+        placeBid("chave-recusada", 130).andExpect(status().isCreated());
+
+        assertThat(statusOfBids()).containsExactlyInAnyOrder("REJECTED", "ACCEPTED");
+        mockMvc.perform(get("/bids").param("auctionId", auctionId.toString()).with(bidderAuth()))
+                .andExpect(jsonPath("$.totalElements").value(1));
+        mockMvc.perform(get("/bids/leader").param("auctionId", auctionId.toString()).with(bidderAuth()))
+                .andExpect(jsonPath("$.amount").value(130.00));
+    }
+
+    private ResultActions placeBid(String idempotencyKey, int amount) throws Exception {
+        return mockMvc.perform(post("/bids")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("Idempotency-Key", idempotencyKey)
+                .content("""
+                        {"auctionId": "%s", "amount": %d}
+                        """.formatted(auctionId, amount))
+                .with(bidderAuth()));
+    }
+
+    private List<String> statusOfBids() {
+        return jdbc.queryForList("select status from bids where auction_id = ?", String.class, auctionId);
+    }
+
+    private int events() {
+        return jdbc.queryForObject(
+                "select count(*) from outbox_messages where message_key = ?", Integer.class, auctionId.toString());
     }
 
     private static SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor bidderAuth() {

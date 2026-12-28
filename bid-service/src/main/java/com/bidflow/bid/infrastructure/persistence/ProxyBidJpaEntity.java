@@ -28,7 +28,7 @@ public class ProxyBidJpaEntity {
     private BigDecimal maxAmount;
 
     @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt = Instant.now();
+    private Instant updatedAt;
 
     protected ProxyBidJpaEntity() {
     }
@@ -38,10 +38,11 @@ public class ProxyBidJpaEntity {
         entity.auctionId = proxyBid.auctionId();
         entity.bidderId = proxyBid.bidderId();
         entity.maxAmount = proxyBid.maxAmount();
+        entity.updatedAt = proxyBid.setAt();
         return entity;
     }
 
     ProxyBid toDomain() {
-        return new ProxyBid(auctionId, bidderId, maxAmount);
+        return new ProxyBid(auctionId, bidderId, maxAmount, updatedAt);
     }
 }

@@ -9,6 +9,7 @@ import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpReq
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -39,6 +40,8 @@ class AuctionServiceAdapterTest {
 
             new AuctionServiceAdapter(
                     "http://localhost:" + server.getAddress().getPort(),
+                    Duration.ofSeconds(1),
+                    Duration.ofSeconds(1),
                     new OAuth2ClientHttpRequestInterceptor(request -> null)
             ).getPublicAuction(UUID.randomUUID());
 
