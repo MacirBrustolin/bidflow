@@ -144,7 +144,6 @@ public class BidService {
         var previousLeaderId = snapshot.leadingBidderId();
         var previousLeaderUsername = snapshot.leadingBidderUsername();
         var username = claimString(jwt, "preferred_username");
-        var email = claimString(jwt, "email");
 
         auctionClient.acceptBid(request.auctionId(), request.amount(), bidderId);
 
@@ -158,7 +157,7 @@ public class BidService {
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             idempotencyRepository.save(new BidIdempotency(bidderId, idempotencyKey, bid.getId()));
         }
-        eventPublisher.publish(bid, previousLeaderId, previousLeaderUsername, snapshot.title(), email);
+        eventPublisher.publish(bid, previousLeaderId, previousLeaderUsername, snapshot.title());
 
         proxyBidResolver.resolve(request.auctionId());
 
@@ -176,7 +175,7 @@ public class BidService {
     ) {
         auctionClient.acceptBid(auctionId, amount, bidderId);
         var bid = bidRepository.save(new Bid(auctionId, bidderId, amount, null, true));
-        eventPublisher.publish(bid, previousLeaderId, previousLeaderUsername, auctionTitle, null);
+        eventPublisher.publish(bid, previousLeaderId, previousLeaderUsername, auctionTitle);
         return bid;
     }
 

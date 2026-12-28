@@ -48,7 +48,6 @@ class KafkaNotificationListenersTest {
                 auctionId,
                 "bidder-1",
                 "bidder1",
-                "bidder1@bidflow.com",
                 new BigDecimal("99.00"),
                 Instant.parse("2026-01-01T12:00:00Z"),
                 "seller-1",

@@ -23,15 +23,13 @@ public class BidEventPublisher {
             Bid bid,
             String previousLeaderId,
             String previousLeaderUsername,
-            String auctionTitle,
-            String bidderEmail
+            String auctionTitle
     ) {
         var event = new BidPlacedEvent(
                 bid.getId(),
                 bid.getAuctionId(),
                 bid.getBidderId(),
                 bid.getBidderUsername(),
-                bidderEmail,
                 bid.getAmount(),
                 bid.getPlacedAt(),
                 previousLeaderId,

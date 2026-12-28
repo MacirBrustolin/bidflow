@@ -9,7 +9,6 @@ public record BidPlacedEvent(
         UUID auctionId,
         String bidderId,
         String bidderUsername,
-        String bidderEmail,
         BigDecimal amount,
         Instant placedAt,
         String previousLeaderId,
