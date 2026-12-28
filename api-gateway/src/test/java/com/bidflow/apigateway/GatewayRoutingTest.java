@@ -30,9 +30,7 @@ import static org.mockito.Mockito.when;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "spring.config.import=",
-                "spring.cloud.config.enabled=false",
-                // O login OAuth2 consulta o Keycloak ao iniciar, e aqui não há Keycloak.
-                "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.security.oauth2.client.reactive.ReactiveOAuth2ClientAutoConfiguration"
+                "spring.cloud.config.enabled=false"
         }
 )
 class GatewayRoutingTest {

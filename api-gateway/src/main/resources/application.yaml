@@ -11,17 +11,6 @@ spring:
         jwt:
           issuer-uri: http://keycloak.local/realms/bidflow
           jwk-set-uri: http://keycloak:8080/realms/bidflow/protocol/openid-connect/certs
-      client:
-        registration:
-          keycloak:
-            client-id: bidflow-api-gateway
-            client-secret: ""
-            authorization-grant-type: authorization_code
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
-            scope: openid,profile,email
-        provider:
-          keycloak:
-            issuer-uri: http://keycloak:8080/realms/bidflow
 
   config:
     import: optional:configserver:${CONFIG_SERVER_URL:http://config-server:8888}
