@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -30,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
@@ -75,6 +77,9 @@ class BidPlaceIntegrationTest {
 
     @Autowired
     ObjectMapper objectMapper;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @MockBean
     KafkaTemplate<String, BidPlacedEvent> kafkaTemplate;
@@ -159,6 +164,25 @@ class BidPlaceIntegrationTest {
                 .withRequestBody(WireMock.matchingJsonPath("$.bidderId", WireMock.equalTo("bidder-1"))));
         wireMock.verify(WireMock.getRequestedFor(urlMatching("/auctions/.*/snapshot-system"))
                 .withHeader("Authorization", WireMock.equalTo("Bearer token-do-bid-service")));
+    }
+
+    /**
+     * O evento vai para o Kafka e de lá para a tela de todos que acompanham o leilão.
+     */
+    @Test
+    void oEventoDoLanceNaoLevaOEmail() throws Exception {
+        mockMvc.perform(post("/bids")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "Bearer bidder")
+                        .content("""
+                                {"auctionId": "%s", "amount": 125.00}
+                                """.formatted(auctionId))
+                        .with(bidderAuth()))
+                .andExpect(status().isCreated());
+
+        var payload = jdbc.queryForObject(
+                "select payload from outbox_messages where message_key = ?", String.class, auctionId.toString());
+        assertThat(payload).contains("bidder-1").doesNotContain("@");
     }
 
     @Test

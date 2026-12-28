@@ -131,8 +131,7 @@ class BidServiceTest {
                 any(Bid.class),
                 anyString(),
                 anyString(),
-                anyString(),
-                nullable(String.class)
+                anyString()
         );
     }
 
@@ -191,7 +190,6 @@ class BidServiceTest {
 
         verify(eventPublisher, never()).publish(
                 any(Bid.class),
-                anyString(),
                 anyString(),
                 anyString(),
                 anyString()

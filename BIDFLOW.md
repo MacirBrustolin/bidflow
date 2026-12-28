@@ -20,7 +20,7 @@ SELLER → POST /api/auctions/{id}/start
 BIDDER → POST /api/bids              → bid-service → Kafka bidflow.bid.events
                                               ↓
                          auction-service (updates current price)
-                         notification-service → WebSocket /topic/auctions/{id}
+                         notification-service → WebSocket /topic/auctions/{id}, /user/queue/notifications
 SELLER → POST /api/auctions/{id}/end → auction-service → AUCTION_ENDED event
 ```
 

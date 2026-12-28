@@ -31,8 +31,8 @@ public class OrderController {
     }
 
     @GetMapping("/{id}")
-    public OrderResponse get(@PathVariable UUID id) {
-        return OrderResponse.from(orderService.getRequired(id));
+    public OrderResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return OrderResponse.from(orderService.getForUser(id, jwt));
     }
 
     @PostMapping("/{id}/pay")

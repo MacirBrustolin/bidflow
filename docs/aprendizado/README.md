@@ -12,6 +12,7 @@ Cada passo de evolução do BidFlow tem um texto curto: o problema, as opções,
    1. [A identidade de um serviço](03-1-identidade-do-servico.md): client credentials, papéis, Secret e Job.
    2. [Lances simultâneos](03-2-lances-simultaneos.md): atualização perdida e trava de linha no banco.
    3. [Cobrar uma vez só](03-3-pagamento-uma-vez.md): duas transações, chave de idempotência e resposta que não chega.
+   4. [Quem pode ver o quê](03-4-quem-pode-ver.md): autorização por objeto, WebSocket e dados pessoais em eventos.
 
 Próximos passos planejados:
 

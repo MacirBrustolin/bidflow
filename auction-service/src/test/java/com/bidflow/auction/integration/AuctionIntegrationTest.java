@@ -2,6 +2,7 @@ package com.bidflow.auction.integration;
 
 import com.bidflow.auction.domain.events.AuctionEvent;
 import com.bidflow.auction.presentation.dto.CreateAuctionRequest;
+import com.bidflow.auction.repository.AuctionOrderRepository;
 import com.bidflow.auction.repository.AuctionRepository;
 import com.bidflow.auction.service.AuctionExpiryScheduler;
 import com.bidflow.auction.service.AuctionService;
@@ -55,6 +56,8 @@ class AuctionIntegrationTest {
     MockMvc mockMvc;
     @Autowired
     AuctionRepository auctionRepository;
+    @Autowired
+    AuctionOrderRepository orderRepository;
     @Autowired
     AuctionService auctionService;
     @MockitoBean
@@ -182,5 +185,23 @@ class AuctionIntegrationTest {
 
         assertThat(auctionRepository.findById(auction.getId()).orElseThrow().getStatus().name())
                 .isEqualTo("ENDED");
+    }
+
+    @Test
+    void oPedidoSoAbreParaQuemParticipaDele() throws Exception {
+        var auctionId = liveAuction();
+        auctionService.acceptBid(auctionId, new BigDecimal("110.00"), "bidder-1");
+        mockMvc.perform(post("/auctions/{id}/end", auctionId).header("Authorization", "Bearer seller").with(sellerAuth()))
+                .andExpect(status().isOk());
+        var orderId = orderRepository.findByAuctionId(auctionId).orElseThrow().getId();
+
+        mockMvc.perform(get("/orders/{id}", orderId).with(bidderAuth())).andExpect(status().isOk());
+        mockMvc.perform(get("/orders/{id}", orderId).with(sellerAuth())).andExpect(status().isOk());
+        mockMvc.perform(get("/orders/{id}", orderId).with(userAuth("admin-1", "ADMIN"))).andExpect(status().isOk());
+        mockMvc.perform(get("/orders/{id}", orderId).with(userAuth("curioso", "BIDDER"))).andExpect(status().isForbidden());
+    }
+
+    private static SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor userAuth(String subject, String role) {
+        return jwt().jwt(token -> token.subject(subject).claim("realm_access", Map.of("roles", List.of(role))));
     }
 }

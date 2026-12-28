@@ -56,7 +56,7 @@ class NotificationDispatchServiceTest {
                 "AUCTION_ENDED", auctionId, "seller-id", "seller1", "Relógio", "ENDED", new BigDecimal("150"),
                 "bidder-id", "bidder-id", UUID.randomUUID(), "bidder1", true, null, Instant.now(), null));
 
-        verify(messagingTemplate).convertAndSend(eq("/topic/users.seller-id"), any(Object.class));
-        verify(messagingTemplate).convertAndSend(eq("/topic/users.bidder-id"), any(Object.class));
+        verify(messagingTemplate).convertAndSendToUser(eq("seller-id"), eq("/queue/notifications"), any(Object.class));
+        verify(messagingTemplate).convertAndSendToUser(eq("bidder-id"), eq("/queue/notifications"), any(Object.class));
     }
 }

@@ -10,6 +10,11 @@ import java.util.Map;
 @Component
 public class UserNotificationBroadcaster {
 
+    /**
+     * O cliente assina /user/queue/notifications, sem dizer quem é: o Spring sabe pelo token da conexão.
+     */
+    public static final String DESTINATION = "/queue/notifications";
+
     private final SimpMessagingTemplate messagingTemplate;
 
     public UserNotificationBroadcaster(SimpMessagingTemplate messagingTemplate) {
@@ -17,8 +22,9 @@ public class UserNotificationBroadcaster {
     }
 
     public void push(UserNotification notification) {
-        messagingTemplate.convertAndSend(
-                "/topic/users." + notification.getUserId(),
+        messagingTemplate.convertAndSendToUser(
+                notification.getUserId(),
+                DESTINATION,
                 Map.of(
                         "type", "USER_NOTIFICATION",
                         // Mesmo formato da API REST. Um Map.of aqui lançaria erro quando orderId é nulo.

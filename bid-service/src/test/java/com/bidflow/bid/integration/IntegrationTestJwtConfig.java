@@ -33,6 +33,7 @@ public class IntegrationTestJwtConfig {
         return Jwt.withTokenValue(subject)
                 .header("alg", "none")
                 .subject(subject)
+                .claim("email", subject + "@example.com")
                 .claim("realm_access", Map.of("roles", roles))
                 .build();
     }

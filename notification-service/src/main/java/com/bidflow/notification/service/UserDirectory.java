@@ -18,14 +18,4 @@ public class UserDirectory {
         }
         return properties.getEmailsByUsername().get(username);
     }
-
-    public String emailForBidder(BidPlacedEventView event) {
-        if (event.bidderEmail() != null && !event.bidderEmail().isBlank()) {
-            return event.bidderEmail();
-        }
-        return emailForUsername(event.bidderUsername());
-    }
-
-    public record BidPlacedEventView(String bidderEmail, String bidderUsername) {
-    }
 }
