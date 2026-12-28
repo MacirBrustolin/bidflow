@@ -194,6 +194,32 @@ jobs:
           seq 1 6 | xargs -P 6 -I{} bash -c 'pay "$accepted"' | sort | uniq -c
           for _ in $(seq 1 15); do [ -n "$(published "$accepted")" ] && break; sleep 1; done
           echo "publicados: $(published "$accepted")"; [ "$(published "$accepted")" = PAYMENT_COMPLETED ]
+      - name: Cada usuário só vê o que é dele
+        run: |
+          login() { curl -fsS http://app.local/auth/realms/bidflow/protocol/openid-connect/token -d grant_type=password -d client_id=bidflow-web -d "username=$1" -d password=password | jq -er .access_token; }
+          api() { curl -fsS -H "Authorization: Bearer $1" -H 'Content-Type: application/json' "${@:3}" "http://app.local/api$2"; }
+          seller="$(login seller1)"; bidder="$(login bidder1)"; admin="$(login admin1)"
+          # admin1 compra de seller1, e bidder1 tenta abrir o pedido
+          auction="$(api "$seller" /auctions -d '{"title":"Privado","startingPrice":100,"minBidIncrement":10}' | jq -er .id)"
+          api "$seller" "/auctions/$auction/start" -X POST > /dev/null
+          api "$admin" /bids -d "{\"auctionId\":\"$auction\",\"amount\":150}" > /dev/null
+          api "$seller" "/auctions/$auction/end" -X POST > /dev/null
+          order="$(api "$admin" /orders | jq -er --arg id "$auction" '.[] | select(.auctionId == $id) | .id')"
+          for who in "$admin 200" "$seller 200" "$bidder 403"; do
+            read -r token expected <<< "$who"
+            status="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "http://app.local/api/orders/$order")"
+            echo "pedido: $status (esperado $expected)"; [ "$status" = "$expected" ]
+          done
+          # WebSocket: bidder1 recebe os próprios avisos e não consegue assinar os de outros
+          for destination in /topic/users.vitima '/topic/**'; do
+            if ./scripts/ws-listen.sh bidder1 "$destination" 10 > ws.txt; then echo "assinou $destination"; exit 1; fi
+            grep 'O servidor encerrou a conexão' ws.txt
+          done
+          ./scripts/ws-listen.sh bidder1 /user/queue/notifications 40 > ws.txt & listener=$!
+          sleep 3; ./scripts/smoke-test.sh; wait "$listener"
+          grep -o '"type":"AUCTION_WON"' ws.txt
+          emails="$(kubectl exec -n bidflow deployment/postgres -- psql -U keycloak -d bid -tAc "select count(*) from outbox_messages where payload like '%@%'")"
+          echo "eventos de lance com e-mail: $emails"; [ "$emails" = 0 ]
       - name: Sintaxe do deploy-all.ps1
         shell: pwsh
         run: |
