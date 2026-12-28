@@ -61,4 +61,11 @@ step "Pagar e esperar o auction-service receber PAYMENT_COMPLETED"
 api "$bidder" POST "/payments/by-order/$order/confirm" | jq -e '.status == "SUCCEEDED"' > /dev/null || fail "pagamento recusado"
 wait_until "a confirmação do pedido" order_is_paid
 
+# Só chega se o notification-service processar AUCTION_ENDED, que ainda não tem pedido, sem travar
+winner_was_notified() {
+  api "$bidder" GET /notifications | jq -e --arg id "$auction" 'any(.[]; .auctionId == $id and .type == "AUCTION_WON")'
+}
+step "Esperar o aviso de vitória do notification-service"
+wait_until "o aviso ao vencedor" winner_was_notified
+
 echo "OK: o pedido $order foi pago."

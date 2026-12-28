@@ -85,6 +85,21 @@ jobs:
           ./scripts/linux-deploy/redeploy.sh bid-service
           pwsh ./scripts/windows-deploy/redeploy.ps1 config-server
           ./scripts/smoke-test.sh
+      - name: Uma mensagem inválida vai para a DLT e não trava os consumidores
+        run: |
+          kafka() { kubectl exec -i -n kafka kafka-cluster-broker-pool-0 -c kafka -- "$@" --bootstrap-server localhost:9092; }
+          echo '{isto não é json' | kafka bin/kafka-console-producer.sh --topic bidflow.bid.events
+          # Dois grupos leem esse tópico (auction-service e notification-service), então são duas cópias
+          kafka bin/kafka-console-consumer.sh --topic bidflow.bid.events.DLT --from-beginning --property print.headers=true --max-messages 2 --timeout-ms 60000 | tee dlt.txt
+          [ "$(grep -c '{isto não é json' dlt.txt)" -eq 2 ]
+          ./scripts/smoke-test.sh
+          # Os últimos eventos podem levar alguns segundos para chegar
+          for _ in $(seq 1 15); do
+            stuck="$(kafka bin/kafka-consumer-groups.sh --describe --all-groups | awk '$6 ~ /^[0-9]+$/ && $6 > 0')"
+            if [ -z "$stuck" ]; then echo "Nenhuma mensagem parada."; exit 0; fi
+            sleep 2
+          done
+          echo "Mensagens paradas:"; echo "$stuck"; exit 1
       - name: Sintaxe do deploy-all.ps1
         shell: pwsh
         run: |
