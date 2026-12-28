@@ -1,0 +1,22 @@
+# Instala o operador Strimzi no namespace kafka.
+# Aplicar com: kubectl apply -k k8s/kafka/operator
+#
+# A versão é fixa porque cada Strimzi só aceita algumas versões do Kafka: a 1.0.0 aceita a 4.1.2,
+# usada em k8s/kafka/deployment.yaml, e a 1.1.0 já não aceita. Ao mudar uma, confira a outra em
+# https://strimzi.io/downloads/
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kafka
+
+resources:
+  - https://github.com/strimzi/strimzi-kafka-operator/releases/download/1.0.0/strimzi-cluster-operator-1.0.0.yaml
+
+# O arquivo original vem preparado para o namespace "myproject". A linha "namespace" acima muda os
+# recursos, mas não a conta de serviço citada dentro das permissões, então ela é trocada aqui.
+patches:
+  - target:
+      kind: ClusterRoleBinding|RoleBinding
+    patch: |-
+      - op: replace
+        path: /subjects/0/namespace
+        value: kafka
