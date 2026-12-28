@@ -85,11 +85,19 @@ docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh \
 A coluna `LAG` mostra quantas mensagens ainda não foram processadas.
 
 1. Qual grupo tem `LAG` maior que zero? Rode o smoke test de novo. O número diminui ou aumenta?
-2. O que aparece em `docker compose logs notification-service`? Qual exceção começou tudo?
+2. O que aparece em `docker compose logs notification-service`? Esse erro é a causa ou uma consequência? Siga o código a
+   partir de `KafkaNotificationListeners.onAuctionEvent` e tente achar o erro original, que não aparece no log.
 3. A mensagem deveria ter ido para o tópico `bidflow.auction.events.DLT` depois de 5 novas tentativas. Ela foi? Por quê?
 4. Por que o pagamento funcionou, se os dois serviços leem o mesmo tópico?
 
 Anote suas respostas antes de ir para o passo 2, que corrige esse problema.
+
+<details>
+<summary>Dica para a pergunta 2</summary>
+
+O evento é `AUCTION_ENDED`, que ainda não tem pedido. Veja o que `Map.of` faz quando recebe um valor nulo.
+
+</details>
 
 <details>
 <summary>Dica para a pergunta 4</summary>
