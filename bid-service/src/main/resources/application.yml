@@ -24,6 +24,16 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      # Curto de propósito: sem o Redis, o lance segue sem o limite, e ninguém pode esperar muito por isso
+      connect-timeout: 500ms
+      timeout: 500ms
+      repositories:
+        enabled: false
+
   flyway:
     enabled: true
     baseline-on-migrate: true
@@ -88,6 +98,9 @@ management:
       probability: 1.0
   health:
     mail:
+      enabled: false
+    # O serviço funciona sem o Redis. Se ele contasse aqui, uma queda do Redis faria o Kubernetes reiniciar todos os pods.
+    redis:
       enabled: false
 
 logging:

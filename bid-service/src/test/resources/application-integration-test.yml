@@ -17,6 +17,11 @@ spring:
         registration:
           bid-service:
             client-secret: segredo-de-teste
+  # Ninguém escuta nesta porta: estes testes rodam como em um dia em que o Redis caiu
+  data:
+    redis:
+      host: localhost
+      port: 1
   jpa:
     hibernate:
       ddl-auto: validate
