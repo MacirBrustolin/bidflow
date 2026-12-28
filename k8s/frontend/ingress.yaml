@@ -3,23 +3,12 @@ kind: Ingress
 metadata:
   name: frontend
   namespace: bidflow
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
 spec:
   ingressClassName: nginx
   rules:
     - host: app.local
       http:
         paths:
-          # SockJS/STOMP: route WebSocket directly to notification-service (avoid double proxy via frontend nginx)
-          - path: /ws
-            pathType: Prefix
-            backend:
-              service:
-                name: notification-service
-                port:
-                  number: 8080
           - path: /
             pathType: Prefix
             backend:
@@ -27,3 +16,31 @@ spec:
                 name: frontend
                 port:
                   number: 80
+---
+# SockJS/STOMP vai direto ao notification-service, sem passar pelo nginx do frontend.
+# Fica em um Ingress separado porque as anotações valem para todos os caminhos dele.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: notification-websocket
+  namespace: bidflow
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    # Quando o WebSocket é bloqueado, o SockJS usa várias requisições HTTP, e todas precisam chegar ao pod que tem a sessão
+    nginx.ingress.kubernetes.io/affinity: cookie
+    nginx.ingress.kubernetes.io/session-cookie-name: bidflow-ws
+    nginx.ingress.kubernetes.io/session-cookie-path: /ws
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: app.local
+      http:
+        paths:
+          - path: /ws
+            pathType: Prefix
+            backend:
+              service:
+                name: notification-service
+                port:
+                  number: 8080

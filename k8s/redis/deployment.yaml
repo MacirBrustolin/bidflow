@@ -1,4 +1,5 @@
-# Contadores temporários, como o limite de lances. Se o pod reiniciar, eles recomeçam do zero, e por isso não há disco.
+# Contadores temporários (o limite de lances) e avisos de passagem (o canal do WebSocket). Se o pod reiniciar, eles
+# se perdem sem prejuízo, e por isso não há disco.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

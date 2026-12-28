@@ -2,7 +2,6 @@ package com.bidflow.notification.websocket;
 
 import com.bidflow.notification.domain.UserNotification;
 import com.bidflow.notification.web.dto.NotificationResponse;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -15,14 +14,14 @@ public class UserNotificationBroadcaster {
      */
     public static final String DESTINATION = "/queue/notifications";
 
-    private final SimpMessagingTemplate messagingTemplate;
+    private final LiveMessageRelay relay;
 
-    public UserNotificationBroadcaster(SimpMessagingTemplate messagingTemplate) {
-        this.messagingTemplate = messagingTemplate;
+    public UserNotificationBroadcaster(LiveMessageRelay relay) {
+        this.relay = relay;
     }
 
     public void push(UserNotification notification) {
-        messagingTemplate.convertAndSendToUser(
+        relay.sendToUser(
                 notification.getUserId(),
                 DESTINATION,
                 Map.of(

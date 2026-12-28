@@ -43,7 +43,7 @@ services:
 
   redis:
     image: redis:8.2-alpine
-    # Contadores temporários: não precisam de disco.
+    # Contadores e avisos temporários: não precisam de disco.
     command: ["--save", "", "--appendonly", "no", "--maxmemory", "64mb"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
