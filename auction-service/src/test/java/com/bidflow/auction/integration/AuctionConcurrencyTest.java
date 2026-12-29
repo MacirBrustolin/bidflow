@@ -1,7 +1,5 @@
 package com.bidflow.auction.integration;
 
-import com.bidflow.auction.client.BidClient;
-import com.bidflow.auction.domain.dto.LeaderBid;
 import com.bidflow.auction.domain.events.AuctionEvent;
 import com.bidflow.auction.presentation.dto.CreateAuctionRequest;
 import com.bidflow.auction.repository.AuctionOrderRepository;
@@ -27,9 +25,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -37,8 +33,6 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
 
 /**
  * Usa um Postgres de verdade: é ele quem decide a ordem entre duas transações na mesma linha.
@@ -66,8 +60,6 @@ class AuctionConcurrencyTest {
     AuctionOrderRepository orderRepository;
     @MockitoBean
     KafkaTemplate<String, AuctionEvent> kafkaTemplate;
-    @MockitoBean
-    BidClient bidClient;
 
     @DynamicPropertySource
     static void datasourceProperties(DynamicPropertyRegistry registry) {
@@ -85,34 +77,40 @@ class AuctionConcurrencyTest {
         return auctionService.start(auction.getId(), SELLER).getId();
     }
 
-    private static LeaderBid bid(UUID auctionId, String bidderId, String amount) {
-        return new LeaderBid(UUID.randomUUID(), auctionId, bidderId, bidderId, new BigDecimal(amount), Instant.now());
+    @Test
+    void oEncerramentoAutomaticoInformaQuemVenceuEComQualLance() {
+        var auctionId = liveAuction();
+        var winningBid = UUID.randomUUID();
+        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("200"), "id-1", "ana");
+        auctionService.acceptBid(auctionId, winningBid, new BigDecimal("300"), "id-2", "bia");
+        var auction = auctionRepository.findById(auctionId).orElseThrow();
+        auction.setEndsAt(Instant.now().minusSeconds(1));
+        auctionRepository.save(auction);
+
+        assertThat(auctionService.endExpired(auctionId)).isTrue();
+
+        assertWinner(auctionId, winningBid, "id-2", "bia");
     }
 
     @Test
-    void umLanceAceitoDuranteOEncerramentoNaoSePerde() {
+    void oEncerramentoPeloVendedorInformaOMesmo() {
         var auctionId = liveAuction();
-        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("200"), "bidder-1");
-        // Enquanto o encerramento espera a resposta do bid-service, outro lance é aceito
-        when(bidClient.findLeader(any(), any())).thenAnswer(call -> {
-            CompletableFuture.runAsync(() -> {
-                if (auctionRepository.findById(auctionId).orElseThrow().getLeadingBidderId().equals("bidder-1")) {
-                    auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("500"), "bidder-2");
-                }
-            }).get(10, TimeUnit.SECONDS);
-            return Optional.of(bid(auctionId, "bidder-1", "200"));
-        });
+        var winningBid = UUID.randomUUID();
+        auctionService.acceptBid(auctionId, winningBid, new BigDecimal("200"), "id-1", "ana");
 
-        auctionService.end(auctionId, SELLER, "Bearer seller");
+        auctionService.end(auctionId, SELLER);
 
+        assertWinner(auctionId, winningBid, "id-1", "ana");
+    }
+
+    private void assertWinner(UUID auctionId, UUID bidId, String bidderId, String username) {
         var auction = auctionRepository.findById(auctionId).orElseThrow();
-        assertThat(auction.getCurrentPrice()).isEqualByComparingTo("500");
-        assertThat(auction.getWinningBidderId()).isEqualTo("bidder-2");
-        assertThat(auction.getWinningBidId()).as("o lance de 200 não é o vencedor").isNull();
+        assertThat(auction.getWinningBidId()).isEqualTo(bidId);
+        assertThat(auction.getWinningBidderId()).isEqualTo(bidderId);
         var order = orderRepository.findByAuctionId(auctionId).orElseThrow();
-        assertThat(order.getBuyerId()).isEqualTo("bidder-2");
-        assertThat(order.getAmount()).isEqualByComparingTo("500");
-        assertThat(order.getBuyerUsername()).as("bidder-1 é o nome do outro").isNull();
+        assertThat(order.getBuyerId()).isEqualTo(bidderId);
+        assertThat(order.getBuyerUsername()).isEqualTo(username);
+        assertThat(order.getAmount()).isEqualByComparingTo(auction.getCurrentPrice());
     }
 
     @Test
@@ -129,7 +127,7 @@ class AuctionConcurrencyTest {
                 results.add(threads.submit(() -> {
                     together.await();
                     try {
-                        auctionService.acceptBid(auctionId, UUID.randomUUID(), amount, "bidder-" + amount);
+                        auctionService.acceptBid(auctionId, UUID.randomUUID(), amount, "bidder-" + amount, "nome");
                         return amount;
                     } catch (ResponseStatusException refused) {
                         return null;
@@ -155,7 +153,7 @@ class AuctionConcurrencyTest {
         auction.setEndsAt(Instant.now().minusSeconds(3));
         auctionRepository.save(auction);
 
-        assertThatThrownBy(() -> auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("300"), "atrasado"))
+        assertThatThrownBy(() -> auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("300"), "atrasado", "nome"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("ended");
 
@@ -169,11 +167,11 @@ class AuctionConcurrencyTest {
     void repetirUmLanceAceito_devolveAMesmaRespostaSemMudarOLeilao() {
         var auctionId = liveAuction();
         var bidId = UUID.randomUUID();
-        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("150"), "bidder-1");
-        var first = auctionService.acceptBid(auctionId, bidId, new BigDecimal("200"), "bidder-2");
-        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("300"), "bidder-3");
+        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("150"), "bidder-1", "nome");
+        var first = auctionService.acceptBid(auctionId, bidId, new BigDecimal("200"), "bidder-2", "nome");
+        auctionService.acceptBid(auctionId, UUID.randomUUID(), new BigDecimal("300"), "bidder-3", "nome");
 
-        var repeated = auctionService.acceptBid(auctionId, bidId, new BigDecimal("200"), "bidder-2");
+        var repeated = auctionService.acceptBid(auctionId, bidId, new BigDecimal("200"), "bidder-2", "nome");
 
         assertThat(repeated).isEqualTo(first);
         assertThat(repeated.previousLeaderId()).isEqualTo("bidder-1");

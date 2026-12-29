@@ -34,6 +34,7 @@ public class IntegrationTestJwtConfig {
                 .header("alg", "none")
                 .subject(subject)
                 .claim("email", subject + "@example.com")
+                .claim("preferred_username", subject.replace("-", ""))
                 .claim("realm_access", Map.of("roles", roles))
                 .build();
     }

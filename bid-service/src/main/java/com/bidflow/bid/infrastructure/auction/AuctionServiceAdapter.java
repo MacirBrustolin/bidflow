@@ -9,9 +9,8 @@ import com.bidflow.bid.domain.model.Auction;
 import com.bidflow.bid.domain.model.Bid;
 import com.bidflow.bid.infrastructure.config.CorrelationClientInterceptor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpRequestInterceptor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
@@ -19,7 +18,6 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 
@@ -34,17 +32,12 @@ public class AuctionServiceAdapter implements AuctionPort {
 
     public AuctionServiceAdapter(
             @Value("${bidflow.auction-service.base-url}") String baseUrl,
-            @Value("${bidflow.auction-service.connect-timeout:1s}") Duration connectTimeout,
-            @Value("${bidflow.auction-service.read-timeout:2s}") Duration readTimeout,
+            ClientHttpRequestFactory requestFactory,
             OAuth2ClientHttpRequestInterceptor serviceTokenInterceptor
     ) {
-        // O gateway desiste em 5 s. Precisamos desistir antes, para responder que o lance ficou pendente.
-        var timeouts = ClientHttpRequestFactorySettings.defaults()
-                .withConnectTimeout(connectTimeout)
-                .withReadTimeout(readTimeout);
         this.restClient = RestClient.builder()
                 .baseUrl(baseUrl)
-                .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(timeouts))
+                .requestFactory(requestFactory)
                 .requestInterceptor(new CorrelationClientInterceptor())
                 .build();
         this.internalRestClient = restClient.mutate()
@@ -89,7 +82,7 @@ public class AuctionServiceAdapter implements AuctionPort {
             var response = internalRestClient.post()
                     .uri("/auctions/{id}/accept-bid", bid.auctionId())
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("bidId", bid.id(), "amount", bid.amount(), "bidderId", bid.bidderId()))
+                    .body(new AcceptBidRequest(bid.id(), bid.amount(), bid.bidderId(), bid.bidderUsername()))
                     .retrieve()
                     .body(AcceptedBidResponse.class);
             return new AuctionAnswer.Accepted(response.title(), response.previousLeaderId());
@@ -116,6 +109,9 @@ public class AuctionServiceAdapter implements AuctionPort {
             return new Auction(id, sellerId, title, status, currentPrice, minBidIncrement, leadingBidderId,
                     leadingBidderUsername);
         }
+    }
+
+    private record AcceptBidRequest(UUID bidId, BigDecimal amount, String bidderId, String bidderUsername) {
     }
 
     private record AcceptedBidResponse(String title, String previousLeaderId) {

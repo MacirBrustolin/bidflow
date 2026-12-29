@@ -64,6 +64,12 @@ o usuário veria um erro sem saber do lance.
 O `bid-service` novo depende de o leilão reconhecer o id. Por isso, atualize **primeiro quem recebe, depois quem envia**. O id é
 opcional no `auction-service` porque, entre as duas atualizações, o `bid-service` antigo ainda não o envia.
 
+### Toda chamada precisa de um tempo limite
+
+Sem ele, a saga nunca chega a "não sei": a thread só espera. O `bid-service` limitava as chamadas ao `auction-service`, mas não a que
+pede o próprio token ao Keycloak. Com o Keycloak travado, o lance esperaria para sempre. Agora as duas usam a mesma configuração, em
+`HttpTimeoutConfig`.
+
 ## O que isso custa
 
 - **Consistência eventual.** Por alguns segundos, o preço pode já ter mudado e o lance ainda não aparecer no histórico.

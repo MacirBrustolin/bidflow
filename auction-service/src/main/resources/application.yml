@@ -56,8 +56,6 @@ bidflow:
       max-retries: 5
     dlt:
       suffix: .DLT
-  bid-service:
-    base-url: ${BID_SERVICE_URL:http://bid-service:8080}
   outbox:
     poll-interval-ms: 2000
     send-timeout-ms: 10000

@@ -4,6 +4,8 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
 import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpRequestInterceptor;
 
 import java.io.IOException;
@@ -40,8 +42,8 @@ class AuctionServiceAdapterTest {
 
             new AuctionServiceAdapter(
                     "http://localhost:" + server.getAddress().getPort(),
-                    Duration.ofSeconds(1),
-                    Duration.ofSeconds(1),
+                ClientHttpRequestFactoryBuilder.detect().build(ClientHttpRequestFactorySettings.defaults()
+                        .withConnectTimeout(Duration.ofSeconds(1)).withReadTimeout(Duration.ofSeconds(1))),
                     new OAuth2ClientHttpRequestInterceptor(request -> null)
             ).getPublicAuction(UUID.randomUUID());
 

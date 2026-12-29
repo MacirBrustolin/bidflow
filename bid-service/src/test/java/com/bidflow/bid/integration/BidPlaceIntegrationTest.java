@@ -168,7 +168,8 @@ class BidPlaceIntegrationTest {
 
         wireMock.verify(1, postRequestedFor(urlMatching("/auctions/.*/accept-bid"))
                 .withHeader("Authorization", WireMock.equalTo("Bearer token-do-bid-service"))
-                .withRequestBody(WireMock.matchingJsonPath("$.bidderId", WireMock.equalTo("bidder-1"))));
+                .withRequestBody(WireMock.matchingJsonPath("$.bidderId", WireMock.equalTo("bidder-1")))
+                .withRequestBody(WireMock.matchingJsonPath("$.bidderUsername", WireMock.equalTo("bidder1"))));
         wireMock.verify(WireMock.getRequestedFor(urlMatching("/auctions/.*/snapshot-system"))
                 .withHeader("Authorization", WireMock.equalTo("Bearer token-do-bid-service")));
     }

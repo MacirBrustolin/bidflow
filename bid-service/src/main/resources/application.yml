@@ -80,6 +80,7 @@ bidflow:
       bid-events: bidflow.bid.events
   auction-service:
     base-url: ${AUCTION_SERVICE_URL:http://auction-service:8080}
+  http:
     connect-timeout: 1s
     read-timeout: 2s
   outbox:
